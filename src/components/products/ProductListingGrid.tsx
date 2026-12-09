@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createEffect, For, on, onCleanup, onMount, Show } from "solid-js";
 import type { Product } from "~/lib/types";
 import { ProductCard } from "../shared/ProductCard";
 import { ProductCardSkeleton } from "./ProductCardSkeleton";
@@ -47,6 +47,36 @@ export function ProductListingGrid(props: {
       : props.fullWidth
         ? "grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5 xl:grid-cols-5 xl:gap-6"
         : "grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4"; // beside the filter sidebar: 4 across from 1280px
+
+  /*
+   * No "load more" button: scrolling to the end loads the next page by itself, until every product is in.
+   * Any new filter / sort starts from the first page again.
+   */
+  // A scroll check, not an IntersectionObserver: a fast flick to the Footer jumps right past the
+  // trigger point, and "reached or already passed it" still has to load.
+  let sentinel: HTMLDivElement | undefined;
+  const watchSentinel = (el: HTMLDivElement) => (sentinel = el);
+  const maybeLoad = () => {
+    if (!sentinel?.isConnected || props.loadingMore || !props.hasMore) return;
+    if (sentinel.getBoundingClientRect().top < window.innerHeight + 600) props.onLoadMore();
+  };
+  let frame = 0;
+  const onScroll = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(maybeLoad);
+  };
+  // Browser only (onMount never runs during server rendering, and neither does its cleanup).
+  onMount(() => {
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    });
+  });
+  // After a page lands the shopper may still be at the end (short page, tall screen, a flick): check again.
+  createEffect(on(() => props.loadingMore, (loading, was) => !loading && was && onScroll(), { defer: true }));
 
   return (
     <div class="flex w-full flex-col items-center gap-6">
@@ -114,9 +144,13 @@ export function ProductListingGrid(props: {
       </Show>
 
       <Show when={props.status === "idle" && props.products.length > 0 && props.hasMore}>
-        <Button type="button" variant="primary" loading={props.loadingMore} onClick={props.onLoadMore}>
-          โหลดสินค้าเพิ่มเติม
-        </Button>
+        {/* Reaching this (600px early, or scrolling past it) loads the next page by itself; a spinner while it comes in. */}
+        <div ref={watchSentinel} class="flex min-h-11 items-center justify-center" role="status" aria-live="polite">
+          <Show when={props.loadingMore}>
+            <span class="loading loading-spinner loading-md text-brand-pink" aria-hidden="true" />
+            <span class="sr-only">กำลังโหลดสินค้าเพิ่มเติม</span>
+          </Show>
+        </div>
       </Show>
     </div>
   );

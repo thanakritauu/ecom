@@ -1,3 +1,4 @@
+import { restoreListingPosition } from "~/lib/listingRestore";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 import { Header } from "~/components/shared/Header";
@@ -164,6 +165,8 @@ export default function ProductsPage() {
     ),
   );
   void runListingLoad(); // initial load
+  // Back from a product: same products loaded, same scroll position.
+  restoreListingPosition({ count: visibleCount, setCount: setVisibleCount, ready: () => status() === "idle" });
 
   /**
    * "ประเภทการใช้งาน" Instant Filter: apply synchronously, no fake latency,

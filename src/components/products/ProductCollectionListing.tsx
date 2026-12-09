@@ -1,3 +1,4 @@
+import { restoreListingPosition } from "~/lib/listingRestore";
 import { createMemo, createSignal, on, createEffect } from "solid-js";
 import type { Product } from "~/lib/types";
 import { DEFAULT_SORT, PAGE_SIZE, sortProducts, type SortValue } from "~/lib/productListing";
@@ -25,6 +26,8 @@ export function ProductCollectionListing(props: {
   const visibleProducts = createMemo(() => sorted().slice(0, visibleCount()));
   // A different product set (e.g. catalog finished loading) starts again from the first page.
   createEffect(on(() => props.products, () => setVisibleCount(PAGE_SIZE), { defer: true }));
+  // Back from a product: same products loaded, same scroll position.
+  restoreListingPosition({ count: visibleCount, setCount: setVisibleCount, ready: () => props.products.length > 0 });
 
   const changeSort = (next: SortValue) => {
     setSort(next);
