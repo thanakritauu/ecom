@@ -16,6 +16,7 @@ import coinMark from "~/assets/icons/charmiss-coin.png";
 import { CloseMark } from "./icons";
 import { Button } from "./Button";
 import { FieldError } from "./TextField";
+import { birthDateError, birthYearOptions, needsParentalConsent, PARENTAL_CONSENT_NOTE } from "~/lib/birthDate";
 
 /**
  * Login / Register (prototype). Steps: start (phone first, or email, LINE,
@@ -49,7 +50,6 @@ type Channel = "phone" | "email";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESEND_SECONDS = 60;
-const MIN_AGE = 13;
 const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 /** Same values/labels as `/account/profile`'s เพศ radio group. */
 const GENDERS: { value: NonNullable<User["gender"]>; label: string }[] = [
@@ -213,9 +213,8 @@ export function AuthModal() {
   };
 
   const asks = (field: ProfileExtraField) => !!result()?.missingProfile.includes(field);
-  const thisYear = new Date().getFullYear();
-  // Youngest selectable year already makes the member 13 this year; the exact day is checked in `birthError`.
-  const years = Array.from({ length: 100 }, (_, i) => thisYear - MIN_AGE - i);
+  // 13 to 100 years old (~/lib/birthDate); the youngest year may still be 12 today, so the exact day is checked in `birthError`.
+  const years = birthYearOptions();
   const daysInMonth = () => new Date(Number(birthYear()) || 2000, Number(birthMonth()) || 1, 0).getDate(); // 2000: leap, so 29 ก.พ. is offered before a year is picked
   createEffect(() => {
     if (Number(birthDay()) > daysInMonth()) setBirthDay(""); // e.g. 31 then เดือน กุมภาพันธ์ — ask for the day again
@@ -228,13 +227,7 @@ export function AuthModal() {
   const birthError = (): string | undefined => {
     if (!asks("birthDate")) return undefined;
     if (!birthDay() || !birthMonth() || !birthYear()) return "กรุณาเลือกวัน เดือน และปีเกิดให้ครบ";
-    const date = new Date(Number(birthYear()), Number(birthMonth()) - 1, Number(birthDay()));
-    if (date.getDate() !== Number(birthDay())) return "วันเกิดไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง";
-    const now = new Date();
-    if (date > now) return "วันเกิดต้องไม่เป็นวันในอนาคต";
-    const thirteenth = new Date(date.getFullYear() + MIN_AGE, date.getMonth(), date.getDate());
-    if (thirteenth > now) return `ต้องมีอายุ ${MIN_AGE} ปีขึ้นไป`;
-    return undefined;
+    return birthDateError(birthIso());
   };
   // Wrong date / too young — only once day, month and year are all picked (the missing ones have their own messages).
   const dateRuleError = () => (moreInfoTried() && birthDay() && birthMonth() && birthYear() ? birthError() : undefined);
@@ -549,6 +542,13 @@ export function AuthModal() {
                         </BirthSelect>
                       </div>
                       <FieldError id="auth-modal-birth-error" message={dateRuleError()} />
+                      {/* A minor (13-19): a reminder, not a block. */}
+                      <Show when={birthDay() && birthMonth() && birthYear() && needsParentalConsent(birthIso())}>
+                        <p class="flex items-start gap-1.5 text-left text-xs leading-[1.75] text-ink-gray">
+                          <InfoIcon />
+                          <span>{PARENTAL_CONSENT_NOTE}</span>
+                        </p>
+                      </Show>
                     </fieldset>
                   </Show>
 

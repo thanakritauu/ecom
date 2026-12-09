@@ -6,6 +6,7 @@ import { useAuth } from "~/lib/auth";
 import { pushToast } from "~/lib/toast";
 import { EMAIL_PATTERN, focusFirstInvalid, formatThaiPhone } from "~/lib/validators";
 import { ChangePhoneDialog } from "~/components/account/ChangePhoneDialog";
+import { birthDateBounds, birthDateError, needsParentalConsent, PARENTAL_CONSENT_NOTE } from "~/lib/birthDate";
 import { ThaiPhonePrefix } from "~/components/shared/PhoneField";
 import { CheckBadge } from "~/components/shared/icons";
 import lineIcon from "~/assets/icons/social-line.svg";
@@ -65,13 +66,15 @@ function ProfileForm(props: { user: User }) {
     }
   };
   const shownError = (key: FieldKey) => (submitted() || touched()[key] ? errorFor(key) : undefined);
-  const today = new Date().toISOString().slice(0, 10);
+  // Same 13-100 rule as sign-up; optional here, so only a picked date is checked.
+  const birthBounds = birthDateBounds();
+  const birthError = () => (birthDate() ? birthDateError(birthDate()) : undefined);
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     setSubmitted(true);
     // Every invalid field now shows its error at once; jump to the first.
-    if ((["firstName", "email"] as FieldKey[]).some((k) => errorFor(k))) {
+    if ((["firstName", "email"] as FieldKey[]).some((k) => errorFor(k)) || birthError()) {
       focusFirstInvalid(e.currentTarget as HTMLFormElement);
       return;
     }
@@ -127,11 +130,16 @@ function ProfileForm(props: { user: User }) {
         id={fieldId("birthDate")}
         label="วันเกิด"
         type="date"
-        max={today}
+        min={birthBounds.min}
+        max={birthBounds.max}
         autocomplete="bday"
         value={birthDate()}
         onInput={(e) => setBirthDate(e.currentTarget.value)}
+        error={submitted() ? birthError() : undefined}
       />
+      <Show when={needsParentalConsent(birthDate())}>
+        <p class="-mt-2 text-xs leading-[1.75] text-ink-gray">{PARENTAL_CONSENT_NOTE}</p>
+      </Show>
       <fieldset class="flex flex-col gap-1.5">
         <legend class="mb-1.5 text-sm font-medium text-ink">เพศ</legend>
         <div class="flex flex-wrap gap-2">
