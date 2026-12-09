@@ -4,7 +4,11 @@ import { TextField } from "~/components/shared/TextField";
 import { Button } from "~/components/shared/Button";
 import { useAuth } from "~/lib/auth";
 import { pushToast } from "~/lib/toast";
-import { EMAIL_PATTERN, focusFirstInvalid, PHONE_PATTERN } from "~/lib/validators";
+import { EMAIL_PATTERN, focusFirstInvalid, formatThaiPhone } from "~/lib/validators";
+import { ChangePhoneDialog } from "~/components/account/ChangePhoneDialog";
+import { ThaiPhonePrefix } from "~/components/shared/PhoneField";
+import { CheckBadge } from "~/components/shared/icons";
+import lineIcon from "~/assets/icons/social-line.svg";
 import type { User } from "~/lib/types";
 
 const GENDERS: { value: NonNullable<User["gender"]>; label: string }[] = [
@@ -13,15 +17,21 @@ const GENDERS: { value: NonNullable<User["gender"]>; label: string }[] = [
   { value: "unspecified", label: "ไม่ระบุ" },
 ];
 
-type FieldKey = "firstName" | "lastName" | "email" | "phone";
+type FieldKey = "firstName" | "lastName" | "email";
 
 /** ข้อมูลส่วนตัว — same TextField/Button set as Checkout's forms; saved through `auth.updateProfile` (mock, this browser only). */
 export default function AccountProfilePage() {
   return (
     <AccountShell>
       <AccountPanel title="ข้อมูลส่วนตัว" headingId="account-profile-heading">
-        <Show when={useAuth().user()} keyed>
-          {(user) => <ProfileForm user={user} />}
+        {/* Not keyed: verifying a new phone / linking LINE updates the user, and the form keeps what is being typed. */}
+        <Show when={useAuth().user()}>
+          {(user) => (
+            <div class="flex max-w-[640px] flex-col gap-6">
+              <MemberIdentity user={user()} />
+              <ProfileForm user={user()} />
+            </div>
+          )}
         </Show>
       </AccountPanel>
     </AccountShell>
@@ -33,7 +43,7 @@ function ProfileForm(props: { user: User }) {
   const id = createUniqueId();
   const fieldId = (key: string) => `${id}-${key}`;
   const [first = "", ...rest] = props.user.name.trim().split(/\s+/);
-  const [values, setValues] = createSignal<Record<FieldKey, string>>({ firstName: first, lastName: rest.join(" "), email: props.user.email, phone: props.user.phone });
+  const [values, setValues] = createSignal<Record<FieldKey, string>>({ firstName: first, lastName: rest.join(" "), email: props.user.email });
   const [birthDate, setBirthDate] = createSignal(props.user.birthDate ?? "");
   const [gender, setGender] = createSignal<User["gender"]>(props.user.gender);
   const [touched, setTouched] = createSignal<Partial<Record<FieldKey, boolean>>>({});
@@ -52,9 +62,6 @@ function ProfileForm(props: { user: User }) {
       case "email":
         if (!v(key)) return "กรุณากรอกอีเมล";
         return EMAIL_PATTERN.test(v(key)) ? undefined : "รูปแบบอีเมลไม่ถูกต้อง เช่น name@example.com";
-      case "phone":
-        if (!v(key)) return "กรุณากรอกเบอร์โทรศัพท์";
-        return PHONE_PATTERN.test(v(key)) ? undefined : "เบอร์โทรต้องเป็นตัวเลข 9-10 หลัก ขึ้นต้นด้วย 0 เช่น 081-234-5678";
     }
   };
   const shownError = (key: FieldKey) => (submitted() || touched()[key] ? errorFor(key) : undefined);
@@ -64,7 +71,7 @@ function ProfileForm(props: { user: User }) {
     e.preventDefault();
     setSubmitted(true);
     // Every invalid field now shows its error at once; jump to the first.
-    if ((["firstName", "email", "phone"] as FieldKey[]).some((k) => errorFor(k))) {
+    if ((["firstName", "email"] as FieldKey[]).some((k) => errorFor(k))) {
       focusFirstInvalid(e.currentTarget as HTMLFormElement);
       return;
     }
@@ -73,7 +80,6 @@ function ProfileForm(props: { user: User }) {
       await auth.updateProfile({
         name: [v("firstName"), v("lastName")].filter(Boolean).join(" "),
         email: v("email"),
-        phone: v("phone"),
         birthDate: birthDate() || undefined,
         gender: gender(),
       });
@@ -84,7 +90,7 @@ function ProfileForm(props: { user: User }) {
   };
 
   return (
-    <form onSubmit={submit} novalidate class="flex max-w-[640px] flex-col gap-4">
+    <form onSubmit={submit} novalidate class="flex flex-col gap-4">
       <div class="grid grid-cols-2 gap-3 sm:gap-4">
         <TextField
           id={fieldId("firstName")}
@@ -115,20 +121,6 @@ function ProfileForm(props: { user: User }) {
         onInput={(e) => set("email", e.currentTarget.value)}
         onBlur={() => touch("email")}
         error={shownError("email")}
-      />
-      <TextField
-        id={fieldId("phone")}
-        label="เบอร์โทรศัพท์"
-        required
-        type="tel"
-        inputMode="tel"
-        autocomplete="tel"
-        placeholder="08X-XXX-XXXX"
-        maxlength={12}
-        value={values().phone}
-        onInput={(e) => set("phone", e.currentTarget.value.replace(/[^\d-]/g, ""))}
-        onBlur={() => touch("phone")}
-        error={shownError("phone")}
       />
       <p class="mt-2 border-t border-surface-gray pt-4 text-sm font-medium text-ink">ระบุวันเกิด และเพศ เพื่อรับสิทธิพิเศษจากเรา</p>
       <TextField
@@ -161,5 +153,84 @@ function ProfileForm(props: { user: User }) {
         บันทึกข้อมูล
       </Button>
     </form>
+  );
+}
+
+/**
+ * What the member's Charmiss Club points belong to: the phone number and the LINE account. Neither is
+ * typed into the form: the phone changes only after an OTP to the new number (`ChangePhoneDialog`),
+ * LINE is linked by signing in to LINE.
+ */
+function MemberIdentity(props: { user: User }) {
+  const auth = useAuth();
+  const [changing, setChanging] = createSignal(false);
+  const [linking, setLinking] = createSignal(false);
+  const linkLine = async () => {
+    setLinking(true);
+    try {
+      await auth.linkLine();
+      pushToast("เชื่อมบัญชี LINE แล้ว", "success");
+    } catch {
+      pushToast("เชื่อมบัญชี LINE ไม่สำเร็จ กรุณาลองอีกครั้ง", "error");
+    } finally {
+      setLinking(false);
+    }
+  };
+  return (
+    <section aria-labelledby="member-identity-heading" class="flex flex-col gap-4 border-b border-surface-gray pb-6">
+      <div class="flex flex-col gap-1">
+        <h3 id="member-identity-heading" class="text-base font-semibold text-ink">
+          บัญชีสะสมคะแนน
+        </h3>
+        <p class="text-sm leading-[1.75] text-ink-gray">คะแนน Charmiss Club ผูกกับเบอร์โทรศัพท์ และบัญชี LINE ของคุณ</p>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <span class="text-sm font-medium text-ink">เบอร์โทรศัพท์</span>
+        <div class="flex min-h-11 items-center gap-2 rounded-card border border-border bg-surface-card pr-1.5">
+          <Show
+            when={props.user.phone}
+            fallback={<span class="flex-1 px-4 text-base text-ink-placeholder">ยังไม่ได้ยืนยันเบอร์</span>}
+          >
+            <ThaiPhonePrefix />
+            <span class="min-w-0 flex-1 whitespace-nowrap px-1 text-base text-ink">{formatThaiPhone(props.user.phone)}</span>
+          </Show>
+          <Button type="button" variant="outline" size="sm" class="shrink-0" onClick={() => setChanging(true)}>
+            {props.user.phone ? "เปลี่ยนเบอร์" : "เพิ่มเบอร์"}
+          </Button>
+        </div>
+        <Show when={props.user.phone}>
+          <p class="flex items-center gap-1 text-sm text-success">
+            <CheckBadge class="size-4 bg-success" />
+            ยืนยันเบอร์แล้ว
+          </p>
+        </Show>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <span class="text-sm font-medium text-ink">บัญชี LINE</span>
+        <div class="flex min-h-11 items-center gap-2 rounded-card border border-border bg-surface-card pl-4 pr-1.5">
+          <img src={lineIcon} alt="" class="size-5 shrink-0" />
+          <Show
+            when={props.user.lineUserId}
+            fallback={
+              <>
+                <span class="flex-1 text-base text-ink-placeholder">ยังไม่ได้เชื่อม</span>
+                <Button type="button" variant="outline" size="sm" class="shrink-0" loading={linking()} onClick={() => void linkLine()}>
+                  เชื่อมบัญชี LINE
+                </Button>
+              </>
+            }
+          >
+            <span class="flex flex-1 items-center gap-1 py-2 text-sm text-success">
+              <CheckBadge class="size-4 bg-success" />
+              เชื่อมแล้ว
+            </span>
+          </Show>
+        </div>
+      </div>
+
+      <ChangePhoneDialog open={changing()} onOpenChange={setChanging} />
+    </section>
   );
 }

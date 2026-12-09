@@ -3,7 +3,8 @@ import { InfoCard, InfoPageShell } from "~/components/info/InfoPageShell";
 import { Button } from "~/components/shared/Button";
 import { FieldError, FieldLabel, fieldBorderClass, TextField } from "~/components/shared/TextField";
 import { CONTACT, INFO_PAGES, SOCIAL_LINKS } from "~/lib/siteInfo";
-import { EMAIL_PATTERN, focusFirstInvalid, PHONE_PATTERN } from "~/lib/validators";
+import { EMAIL_PATTERN, focusFirstInvalid, thaiPhoneError } from "~/lib/validators";
+import { PhoneField } from "~/components/shared/PhoneField";
 import { pushToast } from "~/lib/toast";
 import iconLine from "~/assets/icons/social-line.svg";
 
@@ -33,7 +34,7 @@ export default function ContactPage() {
     if (!name().trim()) e.name = "กรุณากรอกชื่อ";
     if (!email().trim()) e.email = "กรุณากรอกอีเมล";
     else if (!EMAIL_PATTERN.test(email().trim())) e.email = "รูปแบบอีเมลไม่ถูกต้อง";
-    if (phone().trim() && !PHONE_PATTERN.test(phone().trim())) e.phone = "รูปแบบเบอร์โทรไม่ถูกต้อง";
+    if (phone().trim()) e.phone = thaiPhoneError(phone());
     if (!topic()) e.topic = "กรุณาเลือกหัวข้อ";
     if (message().trim().length < 10) e.message = "กรุณาพิมพ์ข้อความอย่างน้อย 10 ตัวอักษร";
     return e;
@@ -125,16 +126,7 @@ export default function ContactPage() {
                 onInput={(e) => (setEmail(e.currentTarget.value), clear("email"))}
               />
             </div>
-            <TextField
-              label="เบอร์โทรศัพท์ (ไม่บังคับ)"
-              type="tel"
-              inputmode="tel"
-              autocomplete="tel"
-              placeholder="081-234-5678"
-              value={phone()}
-              error={errors().phone}
-              onInput={(e) => (setPhone(e.currentTarget.value), clear("phone"))}
-            />
+            <PhoneField label="เบอร์โทรศัพท์ (ไม่บังคับ)" value={phone()} error={errors().phone} onValue={(value) => (setPhone(value), clear("phone"))} />
 
             <fieldset class="flex flex-col gap-1.5">
               <legend class="mb-1.5 text-sm font-medium text-ink">

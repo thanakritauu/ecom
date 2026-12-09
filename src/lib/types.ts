@@ -121,6 +121,8 @@ export type User = {
   memberSource?: "crm" | "new";
   /** Member number on the Charmiss Club card: the formal customer code ("CM-000002") from the Admin Customer record. */
   memberCode?: string;
+  /** The LINE account this member is linked to. Charmiss Club points belong to the LINE account and the phone number. */
+  lineUserId?: string;
 };
 
 /**

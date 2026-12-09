@@ -51,6 +51,17 @@ export async function lookupCrmMember(identity: SignInIdentity): Promise<CrmMemb
   });
 }
 
+/** The CRM member who owns this phone number (no round-trip: used to stop one number landing on two members). */
+export function crmMemberByPhone(phone: string): CrmMember | undefined {
+  const d = digits(phone);
+  return d ? CRM_MEMBERS.find((m) => digits(m.phone) === d) : undefined;
+}
+
+/** The CRM member linked to this LINE account. */
+export function crmMemberByLine(lineUserId: string): CrmMember | undefined {
+  return CRM_MEMBERS.find((m) => m.lineUserId === lineUserId);
+}
+
 /** "5 ต.ค. 2569" — the Thai date-label format every Admin date already uses. */
 export function todayThaiLabel(date = new Date()): string {
   const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];

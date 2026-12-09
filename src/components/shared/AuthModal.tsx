@@ -1,12 +1,14 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createEffect, createSignal, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
-import { useAuth, type ProfileExtraField, type SignInResult } from "~/lib/auth";
+import { PhoneTakenError, useAuth, type ProfileExtraField, type SignInResult } from "~/lib/auth";
 import type { User } from "~/lib/types";
 import { MOCK_GOOGLE_PROFILE, MOCK_LINE_PROFILE, type SignInIdentity } from "~/lib/crm";
 import { ChevronIcon } from "./ChevronIcon";
 import { pushToast } from "~/lib/toast";
-import { PHONE_PATTERN } from "~/lib/validators";
+import { formatThaiPhone, isThaiMobile, thaiPhoneError, toStoredThaiPhone } from "~/lib/validators";
+import { PhoneField } from "~/components/shared/PhoneField";
+import { OTP_LENGTH, OtpCodeInput } from "./OtpCodeInput";
 import logo from "~/assets/icons/logo-charmiss-pink.svg";
 import lineIcon from "~/assets/icons/social-line.svg";
 import googleIcon from "~/assets/icons/social-google.svg";
@@ -42,11 +44,10 @@ import { FieldError } from "./TextField";
  * `?redirect=` mechanism, which only existed because Login used to be a
  * full page navigation.
  */
-type Step = "start" | "otp" | "checking" | "more-info" | "welcome-back";
+type Step = "start" | "verify-phone" | "otp" | "checking" | "more-info" | "welcome-back";
 type Channel = "phone" | "email";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
 const MIN_AGE = 13;
 const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -64,6 +65,8 @@ export function AuthModal() {
   // Phone only for now (email sign-in is kept in the flow but not offered).
   const channel = (): Channel => "phone";
   const [contact, setContact] = createSignal("");
+  // The OTP step serves two things: signing in with a phone, or verifying the phone after LINE / Google.
+  const [otpFor, setOtpFor] = createSignal<"signin" | "verify">("signin");
   // Errors show once the button was pressed, then follow the input live (and clear when fixed).
   const [contactTried, setContactTried] = createSignal(false);
   const [otp, setOtp] = createSignal("");
@@ -87,24 +90,26 @@ export function AuthModal() {
   };
   onCleanup(() => clearInterval(resendTimer));
 
-  const contactValid = () => (channel() === "phone" ? PHONE_PATTERN.test(contact().trim()) && contact().replace(/\D/g, "").length === 10 : EMAIL_PATTERN.test(contact().trim()));
+  const contactValid = () => (channel() === "phone" ? isThaiMobile(contact()) : EMAIL_PATTERN.test(contact().trim()));
   const contactError = (): string | undefined => {
     if (!contactTried() || contactValid()) return undefined;
-    const phone = channel() === "phone";
-    if (!contact().trim()) return phone ? "กรุณากรอกเบอร์โทรศัพท์" : "กรุณากรอกอีเมล";
-    return phone ? "กรุณากรอกเบอร์โทรศัพท์ 10 หลัก เช่น 081-234-5678" : "กรุณากรอกอีเมลให้ถูกต้อง เช่น name@example.com";
+    if (channel() === "phone") return thaiPhoneError(contact());
+    return !contact().trim() ? "กรุณากรอกอีเมล" : "กรุณากรอกอีเมลให้ถูกต้อง เช่น name@example.com";
   };
+  /** What sign-in matches on: the local form "081-234-5678" for a phone (as the CRM holds it). */
+  const contactValue = () => (channel() === "phone" ? toStoredThaiPhone(contact()) : contact().trim());
   const otpError = () => (otpTried() && otp().length < OTP_LENGTH ? `กรุณากรอกรหัส OTP ให้ครบ ${OTP_LENGTH} หลัก` : undefined);
   const maskedContact = () => {
     const v = contact().trim();
     if (channel() === "email") return v.replace(/^(.{2}).*(@.*)$/, "$1•••$2");
-    const d = v.replace(/\D/g, "");
-    return `${d.slice(0, 3)}-•••-${d.slice(6)}`;
+    const d = formatThaiPhone(v).replace(/\D/g, "");
+    return `+66 ${d.slice(0, 2)}-•••-${d.slice(5)}`;
   };
 
   const reset = () => {
     clearInterval(resendTimer);
     setStep("start");
+    setOtpFor("signin");
     setContact("");
     setContactTried(false);
     setOtp("");
@@ -144,18 +149,58 @@ export function AuthModal() {
     setStep("checking");
     try {
       const res = await auth.login(identity);
-      setResult(res);
-      if (res.missingProfile.length > 0) {
-        setStep("more-info");
-        setTimeout(() => document.getElementById(res.missingProfile.includes("birthDate") ? "auth-modal-birth-day" : "auth-modal-gender-female")?.focus(), 50);
-      } else {
-        finishSignIn();
+      if (res.needsPhone) {
+        // LINE / Google without a phone yet: points belong to the LINE account and the phone, so verify it first.
+        setResult(res);
+        setContact("");
+        setContactTried(false);
+        setStep("verify-phone");
+        setTimeout(() => document.getElementById("auth-modal-contact")?.focus(), 50);
+        return;
       }
+      continueAfter(res);
     } catch {
       setFormError("ไม่สามารถดำเนินการได้ กรุณาลองอีกครั้ง");
       setStep("start");
     }
   };
+
+  // LINE / Google: the phone just verified by OTP. A Charmiss Club member's number brings their points over.
+  const verifyPhone = async () => {
+    setFormError(undefined);
+    setStep("checking");
+    try {
+      continueAfter(await auth.linkPhone(contactValue()));
+    } catch (err) {
+      setFormError(
+        err instanceof PhoneTakenError
+          ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น หรือติดต่อ Charmiss เพื่อรวมบัญชี"
+          : "ไม่สามารถดำเนินการได้ กรุณาลองอีกครั้ง",
+      );
+      setOtp("");
+      setStep("verify-phone");
+    }
+  };
+
+  const submitOtp = () => (otpFor() === "verify" ? void verifyPhone() : void signIn({ method: channel(), value: contactValue() }));
+
+  // Signed in (and phone verified): ask what the profile is missing, else finish.
+  const continueAfter = (res: SignInResult) => {
+    setResult(res);
+    if (res.missingProfile.length > 0) {
+      setStep("more-info");
+      setTimeout(() => document.getElementById(res.missingProfile.includes("birthDate") ? "auth-modal-birth-day" : "auth-modal-gender-female")?.focus(), 50);
+    } else {
+      finishSignIn();
+    }
+  };
+
+  // Leaving the phone step signs the LINE / Google sign-in back out: no member without a phone.
+  const cancelVerify = () => {
+    auth.logout();
+    close();
+  };
+  const verifying = () => step() === "verify-phone" || (step() === "otp" && otpFor() === "verify");
 
   // After sign-in (and the "ข้อมูลเพิ่มเติม" step, if any): a CRM member sees the coins carried over; a new member is done.
   const finishSignIn = () => {
@@ -218,10 +263,9 @@ export function AuthModal() {
   };
 
   // Prototype OTP: any 6 digits pass. Submits on its own as soon as the 6th digit is in.
-  const onOtpInput = (value: string) => {
-    const digits = value.replace(/\D/g, "").slice(0, OTP_LENGTH);
+  const onOtpInput = (digits: string) => {
     setOtp(digits);
-    if (digits.length === OTP_LENGTH) void signIn({ method: channel(), value: contact().trim() });
+    if (digits.length === OTP_LENGTH) submitOtp();
   };
 
   return (
@@ -231,6 +275,7 @@ export function AuthModal() {
         if (open) return;
         if (step() === "checking") return; // don't let ESC/overlay-click close mid-check
         if (step() === "more-info") return; // birth date / gender are required — no skipping, so no ESC/overlay close either
+        if (verifying()) return; // the phone is required too; "ยกเลิกการเข้าสู่ระบบ" is the way out
         close();
       }}
     >
@@ -241,7 +286,7 @@ export function AuthModal() {
             aria-modal="true"
             class="relative flex max-h-[90vh] w-full max-w-[429px] flex-col sm:max-w-[500px] items-center gap-6 overflow-y-auto rounded-[32px] bg-white p-6 shadow-card outline-none motion-reduce:animate-none data-[expanded]:animate-modal-in data-[closed]:animate-modal-out sm:p-10"
           >
-            <Show when={step() !== "checking" && step() !== "more-info"}>
+            <Show when={step() !== "checking" && step() !== "more-info" && !verifying()}>
               <Dialog.CloseButton
                 aria-label="ปิด"
                 class="group absolute right-3 top-3 flex size-11 shrink-0 items-center justify-center"
@@ -272,28 +317,41 @@ export function AuthModal() {
                   </p>
                 </Show>
 
-                <form onSubmit={requestOtp} novalidate class="flex w-full flex-col gap-2">
+                <form
+                  onSubmit={(e) => {
+                    setOtpFor("signin");
+                    requestOtp(e);
+                  }}
+                  novalidate
+                  class="flex w-full flex-col gap-2"
+                >
                   <label for="auth-modal-contact" class="text-base font-medium text-ink">
                     {channel() === "phone" ? "กรอกเบอร์โทรศัพท์" : "กรอกอีเมล"}
                   </label>
-                  <input
-                    id="auth-modal-contact"
-                    type={channel() === "phone" ? "tel" : "email"}
-                    inputMode={channel() === "phone" ? "tel" : "email"}
-                    autocomplete={channel() === "phone" ? "tel" : "email"}
-                    placeholder={channel() === "phone" ? "08X-XXX-XXXX" : "name@example.com"}
-                    maxlength={channel() === "phone" ? 12 : undefined}
-                    value={contact()}
-                    onInput={(e) => {
-                      setContact(channel() === "phone" ? e.currentTarget.value.replace(/[^\d-]/g, "") : e.currentTarget.value);
-                    }}
-                    aria-invalid={!!contactError()}
-                    aria-describedby={contactError() ? "auth-modal-contact-error" : undefined}
-                    class={`h-[54px] w-full rounded-[16px] border bg-white px-[18px] text-base text-ink outline-none transition-colors duration-150 placeholder:text-ink-placeholder focus:border-brand-pink ${
-                      contactError() ? "border-system-red" : "border-surface-gray"
-                    }`}
-                  />
-                  <FieldError id="auth-modal-contact-error" message={contactError()} />
+                  <Show
+                    when={channel() === "phone"}
+                    fallback={
+                      <>
+                        <input
+                          id="auth-modal-contact"
+                          type="email"
+                          inputMode="email"
+                          autocomplete="email"
+                          placeholder="name@example.com"
+                          value={contact()}
+                          onInput={(e) => setContact(e.currentTarget.value)}
+                          aria-invalid={!!contactError()}
+                          aria-describedby={contactError() ? "auth-modal-contact-error" : undefined}
+                          class={`h-[54px] w-full rounded-[16px] border bg-white px-[18px] text-base text-ink outline-none transition-colors duration-150 placeholder:text-ink-placeholder focus:border-brand-pink ${
+                            contactError() ? "border-system-red" : "border-surface-gray"
+                          }`}
+                        />
+                        <FieldError id="auth-modal-contact-error" message={contactError()} />
+                      </>
+                    }
+                  >
+                    <PhoneField id="auth-modal-contact" size="lg" value={contact()} onValue={setContact} error={contactError()} />
+                  </Show>
                   {/* Grey until the number/email is complete, then the brand pink. */}
                   <button
                     type="submit"
@@ -349,11 +407,61 @@ export function AuthModal() {
                 </div>
               </Match>
 
+              {/* 1b — LINE / Google signed in without a phone: verify one (points belong to LINE + phone) */}
+              <Match when={step() === "verify-phone"}>
+                <div class="mt-4 flex flex-col items-center gap-2 text-center">
+                  <Dialog.Title as="h1" class="text-2xl font-semibold text-ink">
+                    ยืนยันเบอร์โทรศัพท์
+                  </Dialog.Title>
+                  <p class="text-base text-ink-gray">
+                    <Phrases text="คะแนน Charmiss Club ผูกกับบัญชี LINE และเบอร์โทรศัพท์ ยืนยันเบอร์ของคุณเพื่อสะสมคะแนน" />
+                  </p>
+                </div>
+
+                <Show when={formError()}>
+                  <p class="w-full rounded-card bg-danger-soft px-4 py-2 text-center text-sm text-danger-strong" role="alert">
+                    {formError()}
+                  </p>
+                </Show>
+
+                <form
+                  onSubmit={(e) => {
+                    setOtpFor("verify");
+                    requestOtp(e);
+                  }}
+                  novalidate
+                  class="flex w-full flex-col gap-2"
+                >
+                  <label for="auth-modal-contact" class="text-base font-medium text-ink">
+                    กรอกเบอร์โทรศัพท์
+                  </label>
+                  <PhoneField id="auth-modal-contact" size="lg" value={contact()} onValue={setContact} error={contactError()} />
+                  <button
+                    type="submit"
+                    class="flex min-h-[44px] w-full items-center justify-center rounded-pill px-4 py-2.5 text-base font-medium transition-colors duration-150"
+                    classList={{ "bg-brand-pink text-white lg:hover:bg-brand-pink/90": contactValid(), "bg-surface-gray text-ink-gray": !contactValid() }}
+                  >
+                    ขอรหัส OTP
+                  </button>
+                </form>
+
+                <p class="flex items-center gap-1.5 rounded-lg bg-surface-pink px-4 py-2 text-xs text-ink">
+                  <InfoIcon />
+                  <span>
+                    <Phrases text="เคยเป็นสมาชิก Charmiss Club ใช้เบอร์เดิม ระบบจะนำคะแนนเดิมมารวมให้อัตโนมัติ" />
+                  </span>
+                </p>
+
+                <button type="button" onClick={cancelVerify} class="min-h-11 text-sm font-medium text-ink-gray underline">
+                  ยกเลิกการเข้าสู่ระบบ
+                </button>
+              </Match>
+
               {/* 2 — OTP (prototype: any 6 digits) */}
               <Match when={step() === "otp"}>
                 <button
                   type="button"
-                  onClick={() => setStep("start")}
+                  onClick={() => setStep(otpFor() === "verify" ? "verify-phone" : "start")}
                   class="absolute left-4 top-4 flex min-h-11 items-center gap-1 rounded-pill px-3 text-sm font-medium text-ink-gray transition-colors duration-150 hover:bg-surface-gray"
                 >
                   <ChevronIcon direction="left" class="size-5" />
@@ -368,40 +476,7 @@ export function AuthModal() {
                   </p>
                 </div>
 
-                <label for="auth-modal-otp" class="relative block w-full">
-                  <span class="sr-only">รหัส OTP 6 หลัก</span>
-                  <div class="grid grid-cols-6 gap-2" aria-hidden="true">
-                    <For each={Array.from({ length: OTP_LENGTH })}>
-                      {(_, i) => (
-                        <span
-                          class="flex aspect-square items-center justify-center rounded-[14px] border text-2xl font-semibold text-ink transition-colors duration-150"
-                          classList={{
-                            "border-brand-pink bg-surface-pink/40": i() === Math.min(otp().length, OTP_LENGTH - 1),
-                            "border-system-red": !!otpError() && i() !== Math.min(otp().length, OTP_LENGTH - 1),
-                            "border-surface-gray": !otpError() && i() !== Math.min(otp().length, OTP_LENGTH - 1),
-                          }}
-                        >
-                          {otp()[i()] ?? ""}
-                        </span>
-                      )}
-                    </For>
-                  </div>
-                  <input
-                    id="auth-modal-otp"
-                    type="text"
-                    inputMode="numeric"
-                    autocomplete="one-time-code"
-                    maxlength={OTP_LENGTH}
-                    value={otp()}
-                    onInput={(e) => onOtpInput(e.currentTarget.value)}
-                    aria-invalid={!!otpError()}
-                    aria-describedby={otpError() ? "auth-modal-otp-error" : undefined}
-                    class="absolute inset-0 size-full cursor-text opacity-0"
-                  />
-                </label>
-                <div class="-mt-4 w-full empty:hidden">
-                  <FieldError id="auth-modal-otp-error" message={otpError()} />
-                </div>
+                <OtpCodeInput id="auth-modal-otp" value={otp()} onInput={onOtpInput} error={otpError()} />
 
                 {/* Grey until all 6 digits are in, but still pressable — an early press says what's missing. */}
                 <button
@@ -409,7 +484,7 @@ export function AuthModal() {
                   onClick={() => {
                     setOtpTried(true);
                     if (otp().length < OTP_LENGTH) return document.getElementById("auth-modal-otp")?.focus();
-                    void signIn({ method: channel(), value: contact().trim() });
+                    submitOtp();
                   }}
                   class="flex min-h-[44px] w-full items-center justify-center rounded-pill px-4 py-2.5 text-base font-medium transition-colors duration-150"
                   classList={{ "bg-brand-pink text-white": otp().length === OTP_LENGTH, "bg-surface-gray text-ink-gray": otp().length < OTP_LENGTH }}

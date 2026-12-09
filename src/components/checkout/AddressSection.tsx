@@ -1,7 +1,19 @@
 import { createEffect, createResource, createSignal, createUniqueId, For, on, onMount, Show } from "solid-js";
 import { DEFAULT_PHONE_COUNTRY_CODE, formatAddress, formatAddressPhone, isBangkok, THAI_PROVINCES, type Address } from "~/lib/checkoutData";
 import { findCountryCode, PHONE_COUNTRY_CODES, type CountryCode } from "~/lib/countryCodes";
-import { focusFirstInvalid, isValidationFocus, PHONE_PATTERN } from "~/lib/validators";
+import {
+  applyForeignPhoneInput,
+  applyThaiPhoneInput,
+  focusFirstInvalid,
+  foreignPhoneError,
+  formatForeignPhone,
+  formatThaiPhone,
+  isValidationFocus,
+  THAI_PHONE_PLACEHOLDER,
+  thaiPhoneError,
+  toStoredForeignPhone,
+  toStoredThaiPhone,
+} from "~/lib/validators";
 import { districtsOf, loadThaiAddressData, postalCodesOf, stripAreaPrefix, subDistrictsOf } from "~/lib/thaiAddress";
 import { FieldError, FieldLabel, fieldBorderClass, TextField } from "../shared/TextField";
 import { Button } from "../shared/Button";
@@ -275,7 +287,6 @@ function splitName(full: string | undefined): { first: string; last: string } {
 }
 const POSTAL_PATTERN = /^\d{5}$/;
 /** Outside +66 we don't know each country's numbering plan — just 6–12 digits. */
-const FOREIGN_PHONE_PATTERN = /^(?=(?:\D*\d){6,12}\D*$)\d[\d-]*$/;
 
 export function AddressForm(props: {
   initial?: Address;
@@ -312,7 +323,8 @@ export function AddressForm(props: {
   const [values, setValues] = createSignal<Record<FieldKey, string>>({
     firstName: initialName.first,
     lastName: initialName.last,
-    phone: seed?.phone ?? "",
+    // +66 numbers show without their 0 ("81-234-5678"); other countries as saved.
+    phone: !seed?.phoneCountryCode || seed.phoneCountryCode === DEFAULT_PHONE_COUNTRY_CODE ? formatThaiPhone(seed?.phone ?? "") : seed.phone,
     addressLine: seed?.addressLine ?? "",
     province: seed?.province ?? "",
     district: stripAreaPrefix(seed?.district ?? ""),
@@ -372,9 +384,7 @@ export function AddressForm(props: {
       case "lastName":
         return value || props.companyAllowed ? undefined : "กรุณากรอกนามสกุล";
       case "phone":
-        if (!value) return "กรุณากรอกเบอร์โทรศัพท์";
-        if (!thaiPhone()) return FOREIGN_PHONE_PATTERN.test(value) ? undefined : "เบอร์โทรต้องเป็นตัวเลข 6-12 หลัก";
-        return PHONE_PATTERN.test(value) ? undefined : "เบอร์โทรต้องเป็นตัวเลข 9-10 หลัก ขึ้นต้นด้วย 0 เช่น 081-234-5678";
+        return thaiPhone() ? thaiPhoneError(value) : foreignPhoneError(value);
       case "addressLine":
         return value ? undefined : "กรุณากรอกที่อยู่ (บ้านเลขที่ ถนน)";
       case "province":
@@ -420,7 +430,7 @@ export function AddressForm(props: {
           id: props.initial?.id ?? `addr-${Date.now()}`,
           label: props.initial?.label ?? props.newAddressLabel,
           recipientName: [t("firstName"), t("lastName")].filter(Boolean).join(" "),
-          phone: t("phone"),
+          phone: thaiPhone() ? toStoredThaiPhone(t("phone")) : toStoredForeignPhone(t("phone")),
           phoneCountryCode: phoneCode(),
           addressLine: t("addressLine"),
           province: t("province"),
@@ -480,6 +490,8 @@ export function AddressForm(props: {
         code={phoneCode()}
         onCodeChange={(code) => {
           setPhoneCode(code);
+          // The number already typed follows the new code's rule (+66: 9 digits; others: no code, no leading 0).
+          set("phone", code === DEFAULT_PHONE_COUNTRY_CODE ? formatThaiPhone(v("phone")) : formatForeignPhone(v("phone"), code));
           touch("phone");
         }}
         thai={thaiPhone()}
@@ -649,7 +661,7 @@ function PhoneField(props: {
   id: string;
   code: string;
   onCodeChange: (code: string) => void;
-  /** +66 — Thai number format (leading 0, 9–10 digits). */
+  /** +66: 9 digits without the leading 0, formatted "81-234-5678" (see `applyThaiPhoneInput`). */
   thai: boolean;
   value: string;
   onInput: (value: string) => void;
@@ -696,13 +708,13 @@ function PhoneField(props: {
           inputMode="tel"
           autocomplete="tel-national"
           enterkeyhint="next"
-          placeholder={props.thai ? "08X-XXX-XXXX" : "เบอร์โทรศัพท์"}
-          maxlength={props.thai ? 12 : 15}
+          placeholder={props.thai ? THAI_PHONE_PLACEHOLDER : "เบอร์โทรศัพท์"}
+          // No maxlength: it would cut a pasted "+66 081-234-5678" before onInput strips it.
           aria-required="true"
           aria-invalid={!!props.error}
           aria-describedby={props.error ? errorId : undefined}
           value={props.value}
-          onInput={(e) => props.onInput(e.currentTarget.value.replace(/[^\d-]/g, ""))}
+          onInput={(e) => props.onInput(props.thai ? applyThaiPhoneInput(e.currentTarget) : applyForeignPhoneInput(e.currentTarget, props.code))}
           onBlur={props.onBlur}
           class="min-w-0 flex-1 rounded-r-card bg-transparent px-3 text-base text-ink outline-none placeholder:text-ink-placeholder sm:px-4"
         />
