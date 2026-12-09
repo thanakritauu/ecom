@@ -1,6 +1,6 @@
 import { Router } from "@solidjs/router";
 import { FileRoutes } from "@solidjs/start/router";
-import { Suspense } from "solid-js";
+import { ErrorBoundary, Suspense } from "solid-js";
 import { AuthProvider } from "~/lib/auth";
 import { CartProvider } from "~/lib/cart";
 import { WishlistProvider } from "~/lib/wishlist";
@@ -14,6 +14,7 @@ import { ToastViewport } from "~/lib/toast";
 import { StorefrontPromotionsProvider } from "~/lib/storefrontPromotions";
 import { PromoPopup } from "~/components/home/PromoPopup";
 import { CookieConsent } from "~/components/shared/CookieConsent";
+import { ErrorScreen } from "~/components/shared/ErrorScreen";
 import "./app.css";
 
 export default function App() {
@@ -30,7 +31,11 @@ export default function App() {
                       <CollectionContentProvider>
                         <NavigationContentProvider>
                           <HomepageContentProvider>
-                            <Suspense>{props.children}</Suspense>
+                            {/* A page that throws shows our own error screen, never the framework's bare
+                                "Error | Uncaught Client Exception" line. */}
+                            <ErrorBoundary fallback={(error) => <ErrorScreen error={error} />}>
+                              <Suspense>{props.children}</Suspense>
+                            </ErrorBoundary>
                             {/* Global, mounted once here (not per-route) — a toast pushed from any
                                 page (Checkout, Account, a Product Card's wishlist error, ...) must
                                 render regardless of which route triggered it. */}

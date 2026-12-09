@@ -40,6 +40,8 @@ export function createCheckoutPayment(opts: {
   const [request, setRequest] = createSignal<PaymentRequest>();
   /** The Beam window was closed without a result (shopper closed it themselves). */
   const [windowClosed, setWindowClosed] = createSignal(false);
+  /** Same-tab mode (popup blocked, or the phone opens Beam in this tab): this page is leaving for Beam. */
+  const [redirecting, setRedirecting] = createSignal(false);
   let beamWindow: Window | null = null;
 
   const methodLabel = () => PAYMENT_METHODS.find((m) => m.id === method())!.label;
@@ -74,7 +76,8 @@ export function createCheckoutPayment(opts: {
     setWindowClosed(false);
     setPhase("waiting");
     beamWindow = openBeamCheckout(req, opts.returnPath());
-    beamWindow?.focus();
+    if (beamWindow) beamWindow.focus();
+    else setRedirecting(true);
   };
 
   const pay = () => {
@@ -128,11 +131,18 @@ export function createCheckoutPayment(opts: {
     const closedPoll = setInterval(() => {
       if (phase() === "waiting" && beamWindow?.closed) setWindowClosed(true);
     }, 1000);
+    // Back from Beam with the browser's Back button: the page comes back from the back/forward cache
+    // as it was left, overlay included. Clear it; the "waiting" state stays so the payment is picked up.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setRedirecting(false);
+    };
     window.addEventListener("message", onMessage);
     window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
     onCleanup(() => {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onPageShow);
       clearInterval(closedPoll);
     });
   });
@@ -155,6 +165,7 @@ export function createCheckoutPayment(opts: {
     },
     ctaLabel: () => (phase() === "failed" ? "ลองอีกครั้ง" : phase() === "waiting" ? "เปิดหน้าชำระเงินอีกครั้ง" : "ชำระเงิน"),
     waiting: () => phase() === "waiting",
+    redirecting,
   };
 }
 

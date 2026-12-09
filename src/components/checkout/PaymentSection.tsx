@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, on, onMount, Show, type JSX } from "solid-js";
+import { Portal } from "solid-js/web";
 import { PAYMENT_METHODS, type PaymentMethodId } from "~/lib/cartSelectors";
 import { FAILURE_MESSAGES, type PaymentFailureReason } from "~/lib/payment";
 import { Button } from "../shared/Button";
@@ -144,6 +145,22 @@ export function PaymentSection(props: {
             p.retry();
           }}
         />
+      </Show>
+
+      {/* Same-tab hand-off to Beam: a calm screen while the next page loads, instead of this page
+          (or a flash of an error) under the shopper's finger. */}
+      <Show when={p.redirecting()}>
+        <Portal>
+          <div
+            role="status"
+            aria-live="polite"
+            class="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-white/95 px-6 text-center animate-overlay-in motion-reduce:animate-none"
+          >
+            <span class="loading loading-spinner loading-lg text-brand-pink" aria-hidden="true" />
+            <p class="text-lg font-semibold text-ink">กำลังไปหน้าชำระเงิน</p>
+            <p class="text-sm leading-[1.75] text-ink-gray">กรุณารอสักครู่ อย่าปิดหรือย้อนกลับหน้านี้</p>
+          </div>
+        </Portal>
       </Show>
     </section>
   );
