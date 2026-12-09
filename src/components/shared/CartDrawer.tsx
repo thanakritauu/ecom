@@ -1,3 +1,4 @@
+import { PendingPaymentNotice } from "./PendingPaymentNotice";
 import { Dialog } from "@kobalte/core/dialog";
 import { For, Show, createMemo } from "solid-js";
 import { useCart } from "~/lib/cart";
@@ -46,6 +47,8 @@ export function CartDrawer() {
                 <CloseMark />
               </Dialog.CloseButton>
             </div>
+
+            <PendingPaymentNotice class="mx-6 mt-4 shrink-0" onNavigate={() => cart.closeDrawer()} />
 
             <Show when={resolvedLines().length > 0} fallback={<EmptyCart />}>
               <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-6">

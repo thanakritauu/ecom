@@ -1,3 +1,4 @@
+import { PendingPaymentNotice } from "~/components/shared/PendingPaymentNotice";
 import { createMemo, For, Show } from "solid-js";
 import { Header } from "~/components/shared/Header";
 import { Footer } from "~/components/shared/Footer";
@@ -51,6 +52,7 @@ export default function CartPage() {
         <div class="bg-surface-gray/60 py-6 sm:py-8">
           <Container width="wide" class="flex flex-col gap-4 sm:gap-5 lg:gap-6">
             <h1 class="text-2xl font-bold text-ink lg:text-[31px]">ตะกร้าสินค้า</h1>
+            <PendingPaymentNotice />
 
             <Show when={resolvedLines().length > 0} fallback={<EmptyCartPage />}>
               <CartPromoBanners freeShipping={promos.freeShipping()} gifts={promos.gifts()} tiered={promos.tiered()} showAmounts />
