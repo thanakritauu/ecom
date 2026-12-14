@@ -11,7 +11,7 @@ import { formatAdminCurrency } from "./adminDashboard";
 import { applyPaymentDeadline, AUTO_CANCEL_REASON, getPaymentDeadline, MOCK_ORDERS as ACCOUNT_ORDERS, getPaymentStatus as getAccountPaymentStatus } from "./accountData";
 import { AVAILABLE_COUPONS, COIN_TO_BAHT_RATE, computeCoinsEarned, computeShippingFee, DELIVERY, GIFT_PROMOTION, PAYMENT_METHODS, type PaymentMethodId } from "./cartSelectors";
 import type { TierId } from "./membership";
-import { getShipmentStatus, SHIPMENT_STATUS_META } from "./orderTracking";
+import { getShipmentStatus } from "./orderTracking";
 import { formatAddress } from "./checkoutData";
 
 /**
@@ -23,7 +23,7 @@ import { formatAddress } from "./checkoutData";
  * (`OrderStatus`), payment (`PaymentStatus`), and where the parcel is
  * (`FulfillmentStatus` = the storefront's DHL `ShipmentStatus`).
  */
-export type OrderStatus = "pending_payment" | "preparing" | "handed_over" | "shipping" | "completed" | "cancelled";
+export type OrderStatus = "pending_payment" | "ordered" | "preparing" | "handed_over" | "shipping" | "completed" | "cancelled";
 
 /** Storefront's `paid`/`pending`/`cancelled` (accountData.ts). */
 export type PaymentStatus = "paid" | "pending" | "cancelled";
@@ -33,10 +33,11 @@ export type FulfillmentStatus = ShipmentStatus;
 
 export const ORDER_STATUS_META: Record<OrderStatus, { label: string; tone: StatusTone }> = {
   pending_payment: { label: "รอชำระเงิน", tone: "warning" },
+  ordered: { label: "สั่งซื้อสำเร็จ", tone: "info" },
   preparing: { label: "กำลังเตรียมการจัดส่ง", tone: "info" },
-  handed_over: { label: "ส่งให้บริษัทขนส่ง", tone: "info" },
+  handed_over: { label: "ขนส่งกำลังเข้ารับพัสดุ", tone: "info" },
   shipping: { label: "กำลังจัดส่ง", tone: "info" },
-  completed: { label: "ส่งสำเร็จ", tone: "success" },
+  completed: { label: "จัดส่งสำเร็จ", tone: "success" },
   cancelled: { label: "ยกเลิกแล้ว", tone: "neutral" },
 };
 
@@ -46,14 +47,6 @@ export const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; tone: S
   cancelled: { label: "ยกเลิกการชำระเงิน", tone: "neutral" },
 };
 
-/** Labels straight from the storefront's `SHIPMENT_STATUS_META`; only the tone is Admin's own. */
-export const FULFILLMENT_STATUS_META: Record<FulfillmentStatus, { label: string; tone: StatusTone }> = {
-  awaiting_shipment: { label: SHIPMENT_STATUS_META.awaiting_shipment.label, tone: "neutral" },
-  shipped: { label: SHIPMENT_STATUS_META.shipped.label, tone: "info" },
-  in_transit: { label: SHIPMENT_STATUS_META.in_transit.label, tone: "info" },
-  out_for_delivery: { label: SHIPMENT_STATUS_META.out_for_delivery.label, tone: "info" },
-  delivered: { label: SHIPMENT_STATUS_META.delivered.label, tone: "success" },
-};
 
 /**
  * The only transitions Change Status may offer — one step at a time, same
@@ -63,7 +56,8 @@ export const FULFILLMENT_STATUS_META: Record<FulfillmentStatus, { label: string;
  * LINE and staff cancel here.
  */
 export const VALID_NEXT_ORDER_STATUS: Record<OrderStatus, OrderStatus[]> = {
-  pending_payment: ["preparing", "cancelled"],
+  pending_payment: ["ordered", "cancelled"],
+  ordered: ["preparing", "cancelled"],
   preparing: ["handed_over", "cancelled"],
   handed_over: ["shipping"],
   shipping: ["completed"],
@@ -73,10 +67,11 @@ export const VALID_NEXT_ORDER_STATUS: Record<OrderStatus, OrderStatus[]> = {
 
 const NEXT_STATUS_ACTION_LABEL: Record<OrderStatus, string> = {
   pending_payment: "-",
-  preparing: "ยืนยันการชำระเงิน",
-  handed_over: "ส่งมอบพัสดุให้ DHL",
+  ordered: "ยืนยันการชำระเงิน",
+  preparing: "เริ่มเตรียมการจัดส่ง",
+  handed_over: "เรียก DHL เข้ารับพัสดุ",
   shipping: "อัปเดตเป็นกำลังจัดส่ง",
-  completed: "ยืนยันส่งสำเร็จ",
+  completed: "ยืนยันจัดส่งสำเร็จ",
   cancelled: "ยกเลิกคำสั่งซื้อ",
 };
 
@@ -280,18 +275,20 @@ export const paymentMethodLabel = (id: PaymentMethodId) => PAYMENT_METHODS.find(
 export function statusImpliedByEvents(events: TrackingEvent[]): OrderStatus | undefined {
   const has = (s: TrackingStatus) => events.some((e) => e.status === s);
   if (has("delivered")) return "completed";
-  if (has("in_transit") || has("out_for_delivery")) return "shipping";
+  if (has("in_transit")) return "shipping";
   if (has("shipped")) return "handed_over";
-  if (has("ordered") || has("preparing")) return "preparing";
+  if (has("preparing")) return "preparing";
+  if (has("ordered")) return "ordered";
   return undefined;
 }
 
 export const ORDER_STATUS_RANK: Record<OrderStatus, number> = {
   pending_payment: 0,
-  preparing: 1,
-  handed_over: 2,
-  shipping: 3,
-  completed: 4,
+  ordered: 1,
+  preparing: 2,
+  handed_over: 3,
+  shipping: 4,
+  completed: 5,
   cancelled: -1,
 };
 
@@ -411,9 +408,9 @@ function standardEvents(placedAt: string, upTo: TrackingStatus, address: OrderAd
   const all: TrackingEvent[] = [
     { status: "ordered", timestamp: placedAt, description: "ได้รับคำสั่งซื้อและชำระเงินเรียบร้อย" },
     { status: "preparing", timestamp: addHours(placedAt, 5), description: "Charmiss กำลังแพ็กสินค้าของคุณ" },
-    { status: "shipped", timestamp: addHours(placedAt, 25), description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+    { status: "shipped", timestamp: addHours(placedAt, 25), description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
     { status: "in_transit", timestamp: addHours(placedAt, 35), description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" },
-    { status: "out_for_delivery", timestamp: addHours(placedAt, 47), description: "พนักงานกำลังนำส่งพัสดุ", location: branch },
+    { status: "in_transit", timestamp: addHours(placedAt, 47), description: "พนักงานกำลังนำส่งพัสดุ", location: branch },
     { status: "delivered", timestamp: addHours(placedAt, 52), description: `จัดส่งสำเร็จ ผู้รับ: ${address.recipientName}`, location: address.province },
   ];
   const stop = all.findIndex((e) => e.status === upTo);
@@ -452,7 +449,7 @@ const ADMIN_ORDER_SEEDS: OrderSeed[] = [
   { seq: 1036, placedAt: "2026-10-02T11:50:00+07:00", customer: CUSTOMERS[3], address: ADDRESSES[3], billing: COMPANY_BILLING, taxInvoice: COMPANY_TAX_INVOICE, items: [["feature-10", 1], ["new-3", 1], ["trend-8", 1]], orderStatus: "preparing", methodId: "truemoney", coinsRedeemed: 800 },
   { seq: 1035, placedAt: "2026-10-02T11:15:00+07:00", customer: CUSTOMERS[0], address: ADDRESSES[0], items: [["flash-4", 1], ["best-4", 1]], orderStatus: "pending_payment", methodId: "promptpay" },
   { seq: 1034, placedAt: "2026-10-02T10:40:00+07:00", customer: CUSTOMERS[4], address: ADDRESSES[4], items: [["trend-2", 1]], orderStatus: "pending_payment", methodId: "card", card: { brand: "VISA", last4: "0002" }, failureReason: "card_declined" },
-  { seq: 1033, placedAt: "2026-10-02T10:05:00+07:00", customer: CUSTOMERS[2], address: ADDRESSES[2], taxInvoice: { type: "individual", name: ADDRESSES[2].recipientName, taxId: "1100701234561", email: CUSTOMERS[2].email }, items: [["best-2", 1], ["new-7", 1]], orderStatus: "preparing", methodId: "card", card: { brand: "VISA", last4: "4242" }, couponCode: "SAVE50" },
+  { seq: 1033, placedAt: "2026-10-02T10:05:00+07:00", customer: CUSTOMERS[2], address: ADDRESSES[2], taxInvoice: { type: "individual", name: ADDRESSES[2].recipientName, taxId: "1100701234561", email: CUSTOMERS[2].email }, items: [["best-2", 1], ["new-7", 1]], orderStatus: "ordered", methodId: "card", card: { brand: "VISA", last4: "4242" }, couponCode: "SAVE50" },
   { seq: 1024, placedAt: "2026-09-10T20:15:00+07:00", customer: CUSTOMERS[0], address: ADDRESSES[0], items: [["flash-1", 2], ["best-3", 1]], orderStatus: "completed", methodId: "card", card: { brand: "MASTERCARD", last4: "5100" } },
   { seq: 1023, placedAt: "2026-09-10T13:02:00+07:00", customer: CUSTOMERS[4], address: ADDRESSES[4], items: [["new-2", 1]], orderStatus: "cancelled", methodId: "promptpay", cancellation: { by: "system", reason: AUTO_CANCEL_REASON, afterHours: 24 } },
   { seq: 1022, placedAt: "2026-09-09T19:40:00+07:00", customer: CUSTOMERS[2], address: ADDRESSES[2], items: [["trend-1", 2]], orderStatus: "completed", methodId: "truemoney", couponCode: "SAVE20" },
@@ -474,7 +471,8 @@ const ADMIN_ORDER_SEEDS: OrderSeed[] = [
 ];
 
 const TRACKING_STEP_FOR_STATUS: Partial<Record<OrderStatus, TrackingStatus>> = {
-  preparing: "ordered",
+  ordered: "ordered",
+  preparing: "preparing",
   handed_over: "shipped",
   shipping: "in_transit",
   completed: "delivered",
@@ -636,7 +634,7 @@ export function orderCoinMovements(order: AdminOrder, tier: TierId): { used: num
   const used = order.orderStatus === "cancelled" ? 0 : order.totals.coinsRedeemed;
   const earns = order.orderStatus !== "cancelled" && order.orderStatus !== "pending_payment";
   if (!earns) return { used, earned: 0 };
-  // Credited the moment it's ส่งสำเร็จ (the carrier's proof of delivery); until then pending.
+  // Credited the moment it's จัดส่งสำเร็จ (the carrier's proof of delivery); until then pending.
   return { used, earned: computeCoinsEarned(order.totals.grandTotal - order.totals.shippingFee, tier), state: order.orderStatus === "completed" ? "earned" : "pending" };
 }
 

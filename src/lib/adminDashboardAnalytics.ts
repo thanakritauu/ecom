@@ -1,8 +1,8 @@
 import type { AdminProduct } from "./adminProductStore";
 import type { AdminCategory } from "./adminCategories";
 import type { PromotionPage, PromotionPageProductRef } from "./adminContent";
-import type { AdminOrder, OrderStatus, PaymentStatus, FulfillmentStatus } from "./adminOrders";
-import { ORDER_STATUS_META, PAYMENT_STATUS_META, FULFILLMENT_STATUS_META, ORDERS_TODAY_ISO_DATE } from "./adminOrders";
+import type { AdminOrder, OrderStatus, PaymentStatus } from "./adminOrders";
+import { ORDER_STATUS_META, PAYMENT_STATUS_META, ORDERS_TODAY_ISO_DATE } from "./adminOrders";
 import { productsInCategory } from "./masterDataRelations";
 import type { DashboardPeriodKey, DateRange } from "./adminDashboard";
 
@@ -182,6 +182,3 @@ export const getOrderStatusDistribution = (orders: AdminOrder[]): DistributionSl
 
 export const getPaymentStatusDistribution = (orders: AdminOrder[]): DistributionSlice[] =>
   distributionOf<PaymentStatus>(orders, (o) => o.paymentStatus, PAYMENT_STATUS_META);
-
-export const getFulfillmentStatusDistribution = (orders: AdminOrder[]): DistributionSlice[] =>
-  distributionOf<FulfillmentStatus>(orders, (o) => o.fulfillmentStatus, FULFILLMENT_STATUS_META);

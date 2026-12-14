@@ -129,16 +129,23 @@ export type User = {
  * Phase 05 — customer-facing Order Status (the order/payment lifecycle).
  * Kept separate from `ShipmentStatus` (where the parcel is) so the two are
  * never conflated: e.g. an order can be "กำลังจัดส่ง" while its shipment is
- * "กำลังนำส่ง". This replaces the earlier 4-value set — one status model,
+ * "กำลังจัดส่ง". This replaces the earlier 4-value set — one status model,
  * not a second one alongside it.
  */
-/** Flow after payment: กำลังเตรียมการจัดส่ง → ส่งให้บริษัทขนส่ง → กำลังจัดส่ง → ส่งสำเร็จ (payment itself is `PaymentStatus`, not a step here). */
-export type OrderStatus = "pending_payment" | "preparing" | "handed_over" | "shipping" | "completed" | "cancelled";
+/**
+ * The five shipping statuses (สั่งซื้อสำเร็จ = paid, packing not started; กำลังเตรียมการจัดส่ง; ขนส่งกำลังเข้ารับพัสดุ;
+ * กำลังจัดส่ง; จัดส่งสำเร็จ) plus the two outside the shipping flow: รอชำระเงิน and ยกเลิกแล้ว.
+ */
+export type OrderStatus = "pending_payment" | "ordered" | "preparing" | "handed_over" | "shipping" | "completed" | "cancelled";
 
 /** Where the parcel is — derived from the latest carrier event (see `orderTracking.ts`). */
-export type ShipmentStatus = "awaiting_shipment" | "shipped" | "in_transit" | "out_for_delivery" | "delivered";
+export type ShipmentStatus = "awaiting_shipment" | "shipped" | "in_transit" | "delivered";
 
-/** Every step on the customer tracking timeline, in order. The first two are Charmiss-side, the rest come from the carrier. */
+/**
+ * The site's five shipping statuses, in order: สั่งซื้อสำเร็จ, กำลังเตรียมการจัดส่ง, ขนส่งกำลังเข้ารับพัสดุ,
+ * กำลังจัดส่ง, จัดส่งสำเร็จ. The first two are Charmiss-side, the rest come from the carrier ("shipped" = DHL
+ * is booked to pick the parcel up; every DHL scan after pickup, out-for-delivery included, is "in_transit").
+ */
 export type TrackingStatus = "ordered" | "preparing" | ShipmentStatus;
 
 /** Raw event as recorded by Charmiss or reported by the carrier. Completed/current state is derived for display, never stored. */
@@ -164,7 +171,7 @@ export type Shipment = {
 
 /**
  * Proof of delivery (POD) from the carrier's API: who took the parcel, when, how, and the courier's photo /
- * the recipient's signature. Its arrival is what marks the order ส่งสำเร็จ, which credits its คะแนน.
+ * the recipient's signature. Its arrival is what marks the order จัดส่งสำเร็จ, which credits its คะแนน.
  */
 export type ProofOfDelivery = {
   /** ISO 8601 — the hand-over. */

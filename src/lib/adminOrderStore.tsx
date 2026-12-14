@@ -28,9 +28,10 @@ const STORAGE_KEY = "charmiss:admin:orders";
  * cancellation — older copies reseed. v5 = tax invoice details
  * (`taxInvoice`) on the seeds. v6 = `taxInvoiceSentAt` — older copies reseed. v8 = the carrier's proof of
  * delivery on delivered orders (`shipping.proofOfDelivery`) — older copies reseed. v9 = `termsAccepted` (the
- * customer's tick on the shipping terms + return policy) — older copies reseed.
+ * customer's tick on the shipping terms + return policy) — older copies reseed. v10 = the five shipping
+ * statuses (out-for-delivery scans folded into กำลังจัดส่ง, สั่งซื้อสำเร็จ its own status) — older copies reseed.
  */
-const STORAGE_VERSION = 9;
+const STORAGE_VERSION = 10;
 
 function persist(orders: AdminOrder[]) {
   if (isServer) return;
@@ -60,10 +61,12 @@ function readPersisted(): AdminOrder[] | null {
 /** The DHL scan each status change records — same wording/locations as the storefront's account orders. */
 function eventForStatus(order: AdminOrder, next: OrderStatus, at: string): TrackingEvent | undefined {
   switch (next) {
-    case "preparing":
+    case "ordered":
       return { status: "ordered", timestamp: at, description: "ได้รับการชำระเงินเรียบร้อย" };
+    case "preparing":
+      return { status: "preparing", timestamp: at, description: "Charmiss กำลังแพ็กสินค้าของคุณ" };
     case "handed_over":
-      return { status: "shipped", timestamp: at, description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" };
+      return { status: "shipped", timestamp: at, description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" };
     case "shipping":
       return { status: "in_transit", timestamp: at, description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" };
     case "completed":
@@ -141,7 +144,7 @@ export function AdminOrderProvider(props: { children: JSX.Element }) {
         orderStatus: nextStatus,
         shipping: event ? { ...order.shipping, events: [...order.shipping.events, event] } : order.shipping,
       };
-      if (nextStatus === "preparing") {
+      if (nextStatus === "ordered") {
         // Admin confirming a pending payment — same outcome as the shopper paying from the account.
         next.paymentStatus = "paid";
         next.payment = { ...order.payment, paidDate: formatOrderDateLabel(at), transactionId: order.payment.transactionId ?? mockPaymentReference(order.payment.methodId, at), failureReason: undefined };

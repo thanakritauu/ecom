@@ -4,8 +4,8 @@ import { ORDER_STATUS_META, type OrderStatus } from "~/lib/adminOrders";
 import { useAdminOrders } from "~/lib/adminOrderStore";
 import { StatusBadge } from "~/components/admin/StatusBadge";
 
-/** The storefront's full 6-status model (same order as the customer's timeline) — small enough to show every status. */
-const STATUS_ORDER: OrderStatus[] = ["pending_payment", "preparing", "handed_over", "shipping", "completed", "cancelled"];
+/** The storefront's full status model (รอชำระเงิน, the five shipping statuses, ยกเลิกแล้ว) (same order as the customer's timeline) — small enough to show every status. */
+const STATUS_ORDER: OrderStatus[] = ["pending_payment", "ordered", "preparing", "handed_over", "shipping", "completed", "cancelled"];
 
 /**
  * PART 9 (Phase 02) / PART 22 (Phase 04) — a live snapshot of order counts by
@@ -21,7 +21,7 @@ export function OrderOverview() {
   });
 
   return (
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 min-[1400px]:grid-cols-7">
       <For each={STATUS_ORDER}>
         {(status) => {
           const meta = ORDER_STATUS_META[status];

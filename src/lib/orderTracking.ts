@@ -11,17 +11,15 @@ import { ORDER_STATUS_META } from "./accountData";
 export const TRACKING_STEPS: { status: TrackingStatus; title: string }[] = [
   { status: "ordered", title: "สั่งซื้อสำเร็จ" },
   { status: "preparing", title: "กำลังเตรียมการจัดส่ง" },
-  { status: "shipped", title: "ส่งให้บริษัทขนส่ง" },
-  { status: "in_transit", title: "อยู่ระหว่างขนส่ง" },
-  { status: "out_for_delivery", title: "กำลังนำส่ง" },
+  { status: "shipped", title: "ขนส่งกำลังเข้ารับพัสดุ" },
+  { status: "in_transit", title: "กำลังจัดส่ง" },
   { status: "delivered", title: "จัดส่งสำเร็จ" },
 ];
 
 export const SHIPMENT_STATUS_META: Record<ShipmentStatus, { label: string; badgeClass: string }> = {
   awaiting_shipment: { label: "รอจัดส่ง", badgeClass: "bg-surface-gray text-ink-gray" },
-  shipped: { label: "ส่งให้บริษัทขนส่ง", badgeClass: "bg-warning-soft text-ink" },
-  in_transit: { label: "อยู่ระหว่างขนส่ง", badgeClass: "bg-warning-soft text-ink" },
-  out_for_delivery: { label: "กำลังนำส่ง", badgeClass: "bg-warning-soft text-ink" },
+  shipped: { label: "ขนส่งกำลังเข้ารับพัสดุ", badgeClass: "bg-warning-soft text-ink" },
+  in_transit: { label: "กำลังจัดส่ง", badgeClass: "bg-warning-soft text-ink" },
   delivered: { label: "จัดส่งสำเร็จ", badgeClass: "bg-success-soft text-success" },
 };
 
@@ -71,13 +69,13 @@ export function getTrackingHistory(shipment: Shipment) {
 
 /**
  * One status per order for the purchase-history card — the order's own
- * status until the parcel is with the carrier (รอชำระเงิน / กำลังเตรียมการจัดส่ง /
- * ยกเลิกแล้ว), then DHL's live status (ส่งให้บริษัทขนส่ง → … → จัดส่งสำเร็จ).
+ * status until the parcel is with the carrier (รอชำระเงิน / สั่งซื้อสำเร็จ /
+ * กำลังเตรียมการจัดส่ง / ยกเลิกแล้ว), then DHL's live status (ขนส่งกำลังเข้ารับพัสดุ, กำลังจัดส่ง, จัดส่งสำเร็จ).
  */
 export function getOrderDisplayStatus(order: Order): { label: string; badgeClass: string } {
   if (order.status === "pending_payment" || order.status === "cancelled") return ORDER_STATUS_META[order.status];
   const shipment = getShipmentStatus(order.shipment);
-  return shipment === "awaiting_shipment" ? ORDER_STATUS_META.preparing : SHIPMENT_STATUS_META[shipment];
+  return shipment === "awaiting_shipment" ? ORDER_STATUS_META[order.status] : SHIPMENT_STATUS_META[shipment];
 }
 
 /** Admin-side return requests (`adminOrders.ts` seeds) — the storefront sends shoppers to LINE instead. */

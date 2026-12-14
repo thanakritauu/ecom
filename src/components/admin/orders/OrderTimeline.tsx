@@ -5,7 +5,7 @@ import { buildTrackingTimeline, formatEventTime } from "~/lib/orderTracking";
 import { CANCELLED_BY_LABEL, type AdminOrder } from "~/lib/adminOrders";
 
 /**
- * The storefront's 6 DHL tracking steps (`orderTracking.ts` TRACKING_STEPS —
+ * The storefront's 5 shipping steps (`orderTracking.ts` TRACKING_STEPS —
  * สั่งซื้อสำเร็จ → … → จัดส่งสำเร็จ), built with the exact same
  * `buildTrackingTimeline` the shopper's tracking box uses, so Admin and the
  * customer always see the same step reached. Each reached step shows its

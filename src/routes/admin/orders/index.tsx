@@ -24,13 +24,11 @@ import { isWithinRange, resolvePeriodRange } from "~/lib/adminDashboardAnalytics
 import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
-  FULFILLMENT_STATUS_META,
   ORDER_VALUE_BUCKETS,
   canCancelOrder,
   type AdminOrder,
   type OrderStatus,
   type PaymentStatus,
-  type FulfillmentStatus,
   taxInvoiceStatusOf,
   formatOrderAddress,
   formatOrderDateLabel,
@@ -63,7 +61,6 @@ export default function AdminOrderListPage() {
   const paymentFilter = () => (searchParams.payment as PaymentStatus | "all" | undefined) ?? "all";
 
   const [search, setSearchRaw] = createSignal("");
-  const [fulfillmentFilter, setFulfillmentFilterRaw] = createSignal<FulfillmentStatus | "all">("all");
   const [valueFilter, setValueFilterRaw] = createSignal("all");
   const [methodFilter, setMethodFilterRaw] = createSignal("all");
   // ใบกำกับภาษี: all / asked for (any) / still to email / emailed.
@@ -90,7 +87,6 @@ export default function AdminOrderListPage() {
   const setSearch = (v: string) => { setSearchRaw(v); resetPage(); };
   const setStatusFilter = (v: string) => { setSearchParams({ status: v === "all" ? undefined : v }); resetPage(); };
   const setPaymentFilter = (v: string) => { setSearchParams({ payment: v === "all" ? undefined : v }); resetPage(); };
-  const setFulfillmentFilter = (v: string) => { setFulfillmentFilterRaw(v as FulfillmentStatus | "all"); resetPage(); };
   const setValueFilter = (v: string) => { setValueFilterRaw(v); resetPage(); };
   const setMethodFilter = (v: string) => { setMethodFilterRaw(v); resetPage(); };
   const setTaxFilter = (v: string) => { setTaxFilterRaw(v as "all" | "requested" | TaxInvoiceStatus); resetPage(); };
@@ -99,12 +95,11 @@ export default function AdminOrderListPage() {
   const setPageSize = (v: number) => { setPageSizeRaw(v); resetPage(); };
 
   const hasActiveFilters = () =>
-    search().trim() !== "" || statusFilter() !== "all" || paymentFilter() !== "all" || fulfillmentFilter() !== "all" || valueFilter() !== "all" || methodFilter() !== "all" || taxFilter() !== "all";
+    search().trim() !== "" || statusFilter() !== "all" || paymentFilter() !== "all" || valueFilter() !== "all" || methodFilter() !== "all" || taxFilter() !== "all";
 
   const clearFilters = () => {
     setSearchRaw("");
     setSearchParams({ status: undefined, payment: undefined });
-    setFulfillmentFilterRaw("all");
     setValueFilterRaw("all");
     setMethodFilterRaw("all");
     setTaxFilterRaw("all");
@@ -120,7 +115,6 @@ export default function AdminOrderListPage() {
   const filtered = createMemo(() => {
     const status = statusFilter();
     const payment = paymentFilter();
-    const fulfillment = fulfillmentFilter();
     const valueBucket = valueFilter();
     const method = methodFilter();
     const tax = taxFilter();
@@ -131,7 +125,6 @@ export default function AdminOrderListPage() {
     return store.orders().filter((order) => {
       if (status !== "all" && order.orderStatus !== status) return false;
       if (payment !== "all" && order.paymentStatus !== payment) return false;
-      if (fulfillment !== "all" && order.fulfillmentStatus !== fulfillment) return false;
       if (bucket && (order.totals.grandTotal < bucket.min || order.totals.grandTotal >= bucket.max)) return false;
       if (method !== "all" && order.payment.methodId !== method) return false;
       if (tax !== "all" && (tax === "requested" ? !order.taxInvoice : taxInvoiceStatusOf(order) !== tax)) return false;
@@ -176,7 +169,6 @@ export default function AdminOrderListPage() {
     { header: "เลขพัสดุ DHL", value: (o) => o.shipping.trackingNumber ?? "" },
     { header: "สถานะคำสั่งซื้อ", value: (o) => ORDER_STATUS_META[o.orderStatus].label },
     { header: "การชำระเงิน", value: (o) => PAYMENT_STATUS_META[o.paymentStatus].label },
-    { header: "การจัดส่ง", value: (o) => FULFILLMENT_STATUS_META[o.fulfillmentStatus].label },
     // For the sales-tax report: VAT on paid orders (prices include 7%), and the buyer details of a requested tax invoice.
     { header: "มูลค่าก่อนภาษีมูลค่าเพิ่ม", value: (o) => (o.paymentStatus === "paid" ? vatBreakdown(o.totals.grandTotal).beforeVat : "") },
     { header: "ภาษีมูลค่าเพิ่ม 7%", value: (o) => (o.paymentStatus === "paid" ? vatBreakdown(o.totals.grandTotal).vat : "") },
@@ -292,14 +284,6 @@ export default function AdminOrderListPage() {
       render: (row) => <StatusBadge tone={PAYMENT_STATUS_META[row.paymentStatus].tone}>{PAYMENT_STATUS_META[row.paymentStatus].label}</StatusBadge>,
     },
     {
-      key: "shipping",
-      label: "การจัดส่ง",
-      hideBelowXl: true,
-      render: (row) => (
-        <StatusBadge tone={FULFILLMENT_STATUS_META[row.fulfillmentStatus].tone}>{FULFILLMENT_STATUS_META[row.fulfillmentStatus].label}</StatusBadge>
-      ),
-    },
-    {
       key: "status",
       label: "สถานะ",
       render: (row) => <StatusBadge tone={ORDER_STATUS_META[row.orderStatus].tone}>{ORDER_STATUS_META[row.orderStatus].label}</StatusBadge>,
@@ -329,12 +313,6 @@ export default function AdminOrderListPage() {
                 options: [{ value: "all", label: "ทุกสถานะการชำระเงิน" }, ...Object.entries(PAYMENT_STATUS_META).map(([value, meta]) => ({ value, label: meta.label }))],
               },
               {
-                id: "fulfillment",
-                label: "การจัดส่ง",
-                value: fulfillmentFilter(),
-                options: [{ value: "all", label: "ทุกสถานะการจัดส่ง" }, ...Object.entries(FULFILLMENT_STATUS_META).map(([value, meta]) => ({ value, label: meta.label }))],
-              },
-              {
                 id: "method",
                 label: "ช่องทางชำระเงิน",
                 value: methodFilter(),
@@ -360,7 +338,6 @@ export default function AdminOrderListPage() {
             ]}
             onFilterChange={(id, value) => {
               if (id === "payment") setPaymentFilter(value);
-              if (id === "fulfillment") setFulfillmentFilter(value);
               if (id === "value") setValueFilter(value);
               if (id === "method") setMethodFilter(value);
               if (id === "tax") setTaxFilter(value);
@@ -439,7 +416,6 @@ export default function AdminOrderListPage() {
                     <div class="flex flex-wrap items-center gap-1.5">
                       <StatusBadge tone={ORDER_STATUS_META[row.orderStatus].tone}>{ORDER_STATUS_META[row.orderStatus].label}</StatusBadge>
                       <StatusBadge tone={PAYMENT_STATUS_META[row.paymentStatus].tone}>{PAYMENT_STATUS_META[row.paymentStatus].label}</StatusBadge>
-                      <StatusBadge tone={FULFILLMENT_STATUS_META[row.fulfillmentStatus].tone}>{FULFILLMENT_STATUS_META[row.fulfillmentStatus].label}</StatusBadge>
                     </div>
                   </button>
                 </div>

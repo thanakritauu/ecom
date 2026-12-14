@@ -78,7 +78,7 @@ export function createMockOrderRepository(opts: { empty?: boolean } = {}): Order
       return all();
     },
     async markPaid(orderId, paymentMethod) {
-      return patch(orderId, { status: "preparing", paidAt: new Date().toISOString(), paymentMethod });
+      return patch(orderId, { status: "ordered", paidAt: new Date().toISOString(), paymentMethod });
     },
   };
 }
@@ -139,7 +139,7 @@ export const reviewableItems = (order: Order) => order.items.filter((item) => !i
 
 /**
  * Where an order's คะแนน Charmiss Club stand: nothing (unpaid / cancelled), waiting for delivery, credited the
- * moment it's ส่งสำเร็จ (the carrier's proof of delivery), or taken back by a return.
+ * moment it's จัดส่งสำเร็จ (the carrier's proof of delivery), or taken back by a return.
  */
 export type OrderPointsState = "none" | "awaiting_delivery" | "earned" | "deducted";
 export function orderPointsState(order: Order): OrderPointsState {

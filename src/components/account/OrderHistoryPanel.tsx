@@ -10,7 +10,7 @@ type TabKey = "all" | "pending_payment" | "in_progress" | "completed" | "cancell
 
 /**
  * Tabs group the order statuses a shopper thinks in — "กำลังจัดส่ง" covers
- * everything paid but not yet delivered (เตรียมการจัดส่ง → ส่งให้บริษัทขนส่ง →
+ * everything paid but not yet delivered (กำลังเตรียมการจัดส่ง, ขนส่งกำลังเข้ารับพัสดุ,
  * กำลังจัดส่ง). "ยกเลิก" also holds unpaid orders past their payment deadline —
  * the repository already reads those as cancelled (`applyPaymentDeadline`).
  * Tabs flagged `hidden` aren't rendered (their orders still show under "ทั้งหมด").
@@ -18,8 +18,8 @@ type TabKey = "all" | "pending_payment" | "in_progress" | "completed" | "cancell
 const TABS: { key: TabKey; label: string; match?: (o: Order) => boolean; hidden?: boolean }[] = [
   { key: "all", label: "ทั้งหมด" },
   { key: "pending_payment", label: "รอชำระเงิน", match: (o) => o.status === "pending_payment" },
-  { key: "in_progress", label: "กำลังจัดส่ง", match: (o) => ["preparing", "handed_over", "shipping"].includes(o.status) },
-  { key: "completed", label: "ส่งสำเร็จ", match: (o) => o.status === "completed" },
+  { key: "in_progress", label: "กำลังจัดส่ง", match: (o) => ["ordered", "preparing", "handed_over", "shipping"].includes(o.status) },
+  { key: "completed", label: "จัดส่งสำเร็จ", match: (o) => o.status === "completed" },
   { key: "cancelled", label: "ยกเลิก", match: (o) => o.status === "cancelled" },
 ];
 
@@ -28,7 +28,7 @@ const EMPTY_TAB_TITLE: Record<TabKey, string> = {
   all: "ยังไม่มีคำสั่งซื้อ",
   pending_payment: "ไม่มีคำสั่งซื้อที่รอชำระเงิน",
   in_progress: "ไม่มีคำสั่งซื้อที่กำลังจัดส่ง",
-  completed: "ยังไม่มีคำสั่งซื้อที่ส่งสำเร็จ",
+  completed: "ยังไม่มีคำสั่งซื้อที่จัดส่งสำเร็จ",
   cancelled: "ไม่มีคำสั่งซื้อที่ยกเลิก",
 };
 

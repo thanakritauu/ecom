@@ -32,7 +32,7 @@ export function OrderCard(props: { order: Order }) {
   const action = () =>
     props.order.status === "pending_payment"
       ? { href: `${detailHref()}/pay`, label: "ชำระเงิน" }
-      : ["preparing", "handed_over", "shipping"].includes(props.order.status)
+      : ["ordered", "preparing", "handed_over", "shipping"].includes(props.order.status)
         ? { href: `${detailHref()}#tracking`, label: "ติดตามพัสดุ" }
         : { href: detailHref(), label: "ดูรายละเอียด" };
   const detailHref = () => `/account/orders/${props.order.id}`;

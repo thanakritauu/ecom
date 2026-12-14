@@ -7,7 +7,7 @@ import { StatusBadge } from "~/components/admin/StatusBadge";
 import { getCarrierTrackingUrl } from "~/lib/carriers";
 import { formatEventTime, getTrackingHistory, TRACKING_STEPS } from "~/lib/orderTracking";
 import type { TrackingEvent } from "~/lib/types";
-import { DHL_TRACKING_PATTERN, FULFILLMENT_STATUS_META, type AdminOrder } from "~/lib/adminOrders";
+import { DHL_TRACKING_PATTERN, ORDER_STATUS_META, type AdminOrder } from "~/lib/adminOrders";
 import { useAdminOrders } from "~/lib/adminOrderStore";
 import { formatAdminCurrency } from "~/lib/adminDashboard";
 import { pushToast } from "~/lib/toast";
@@ -22,9 +22,8 @@ type EventStatus = TrackingEvent["status"];
 /** Scans Admin may record by hand ("ordered" is only ever written by payment). Defaults = the storefront seeds' own wording. */
 const EVENT_TEMPLATES: { status: EventStatus; description: string; location: string }[] = [
   { status: "preparing", description: "Charmiss กำลังแพ็กสินค้าของคุณ", location: "" },
-  { status: "shipped", description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+  { status: "shipped", description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
   { status: "in_transit", description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" },
-  { status: "out_for_delivery", description: "พนักงานกำลังนำส่งพัสดุ", location: "" },
   { status: "delivered", description: "จัดส่งสำเร็จ", location: "" },
 ];
 
@@ -32,7 +31,7 @@ const stepTitle = (status: EventStatus) => TRACKING_STEPS.find((s) => s.status =
 
 /**
  * Order Detail's "ติดตามการจัดส่ง" — DHL only (the storefront's single
- * carrier, ฿0). Tracking number + the storefront's 6-step timeline + the
+ * carrier, ฿0). Tracking number + the storefront's 5-step timeline + the
  * full scan list, plus two controls that write to the Admin order store:
  * กรอกเลขพัสดุ and เพิ่มเหตุการณ์การจัดส่ง.
  */
@@ -122,7 +121,7 @@ export function OrderTrackingPanel(props: { order: AdminOrder }) {
           <p class="font-medium text-ink">
             {o().shipping.courier} {o().shipping.method} {o().totals.shippingFee > 0 ? `ค่าจัดส่ง ${formatAdminCurrency(o().totals.shippingFee)}` : "ค่าจัดส่งฟรี"}
           </p>
-          <StatusBadge tone={FULFILLMENT_STATUS_META[o().fulfillmentStatus].tone}>{FULFILLMENT_STATUS_META[o().fulfillmentStatus].label}</StatusBadge>
+          <StatusBadge tone={ORDER_STATUS_META[o().orderStatus].tone}>{ORDER_STATUS_META[o().orderStatus].label}</StatusBadge>
         </div>
 
         <Show
@@ -131,7 +130,7 @@ export function OrderTrackingPanel(props: { order: AdminOrder }) {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-ink-gray">
                 เลขพัสดุ:{" "}
-                <Show when={o().shipping.trackingNumber} fallback={<span class="text-ink-placeholder">ยังไม่มี กรอกเมื่อส่งมอบพัสดุให้ DHL</span>}>
+                <Show when={o().shipping.trackingNumber} fallback={<span class="text-ink-placeholder">ยังไม่มี กรอกเมื่อเรียก DHL เข้ารับพัสดุ</span>}>
                   {(n) => (
                     <a href={getCarrierTrackingUrl(o().shipping.carrier, n())} target="_blank" rel="noopener noreferrer" class="font-semibold tracking-wide text-ink underline">
                       {n()}
@@ -180,7 +179,7 @@ export function OrderTrackingPanel(props: { order: AdminOrder }) {
 
       <OrderTimeline order={o()} />
 
-      {/* The carrier's proof of delivery: its arrival is what made this order ส่งสำเร็จ and credited its คะแนน. */}
+      {/* The carrier's proof of delivery: its arrival is what made this order จัดส่งสำเร็จ and credited its คะแนน. */}
       <Show when={o().shipping.proofOfDelivery}>
         {(proof) => <ProofOfDeliveryCard proof={proof()} carrierName={o().shipping.courier} class="border-border" />}
       </Show>

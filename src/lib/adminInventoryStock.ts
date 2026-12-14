@@ -19,6 +19,7 @@ export function getMockLineItemStockStatus(orderStatus: string): MockLineItemSto
   switch (orderStatus) {
     case "pending_payment":
       return "reserved";
+    case "ordered":
     case "preparing":
       return "preparing";
     case "handed_over":

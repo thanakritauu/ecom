@@ -6,7 +6,6 @@ import { formatAdminCurrency } from "~/lib/adminDashboard";
 import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
-  FULFILLMENT_STATUS_META,
   CANCELLED_BY_LABEL,
   paymentFailureLabel,
   formatOrderDateTimeLabel,
@@ -62,7 +61,6 @@ export function OrderQuickView(props: { order: AdminOrder }) {
       <div class="flex flex-wrap items-center gap-2">
         <StatusBadge tone={ORDER_STATUS_META[o().orderStatus].tone}>{ORDER_STATUS_META[o().orderStatus].label}</StatusBadge>
         <StatusBadge tone={PAYMENT_STATUS_META[o().paymentStatus].tone}>{PAYMENT_STATUS_META[o().paymentStatus].label}</StatusBadge>
-        <StatusBadge tone={FULFILLMENT_STATUS_META[o().fulfillmentStatus].tone}>{FULFILLMENT_STATUS_META[o().fulfillmentStatus].label}</StatusBadge>
       </div>
 
       <Show when={o().orderStatus === "pending_payment"}>

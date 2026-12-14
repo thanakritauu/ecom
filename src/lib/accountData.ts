@@ -30,10 +30,11 @@ export const MOCK_CRM_CARRY_OVER_AT = "2025-03-03T10:00:00+07:00";
 
 export const ORDER_STATUS_META: Record<OrderStatus, { label: string; badgeClass: string }> = {
   pending_payment: { label: "รอชำระเงิน", badgeClass: "bg-warning-soft text-ink" },
+  ordered: { label: "สั่งซื้อสำเร็จ", badgeClass: "bg-warning-soft text-ink" },
   preparing: { label: "กำลังเตรียมการจัดส่ง", badgeClass: "bg-warning-soft text-ink" },
-  handed_over: { label: "ส่งให้บริษัทขนส่ง", badgeClass: "bg-warning-soft text-ink" },
+  handed_over: { label: "ขนส่งกำลังเข้ารับพัสดุ", badgeClass: "bg-warning-soft text-ink" },
   shipping: { label: "กำลังจัดส่ง", badgeClass: "bg-warning-soft text-ink" },
-  completed: { label: "ส่งสำเร็จ", badgeClass: "bg-success-soft text-success" },
+  completed: { label: "จัดส่งสำเร็จ", badgeClass: "bg-success-soft text-success" },
   cancelled: { label: "ยกเลิกแล้ว", badgeClass: "bg-surface-gray text-ink-gray" },
 };
 
@@ -156,9 +157,9 @@ function deliveredShipment(placedAt: string, trackingNumber: string, branch: str
     events: [
       { status: "ordered", timestamp: placedAt, description: "ได้รับคำสั่งซื้อและชำระเงินเรียบร้อย" },
       { status: "preparing", timestamp: bkk(placedAt, 5), description: "Charmiss กำลังแพ็กสินค้าของคุณ" },
-      { status: "shipped", timestamp: bkk(placedAt, 24), description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+      { status: "shipped", timestamp: bkk(placedAt, 24), description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
       { status: "in_transit", timestamp: bkk(placedAt, 34), description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" },
-      { status: "out_for_delivery", timestamp: bkk(placedAt, 47), description: "พนักงานกำลังนำส่งพัสดุ", location: branch },
+      { status: "in_transit", timestamp: bkk(placedAt, 47), description: "พนักงานกำลังนำส่งพัสดุ", location: branch },
       { status: "delivered", timestamp: bkk(placedAt, 52), description: `จัดส่งสำเร็จ ผู้รับ: ${recipient}`, location: "กรุงเทพมหานคร" },
     ],
     proofOfDelivery: { deliveredAt: bkk(placedAt, 52), receivedBy: recipient, method: "ผู้รับลงชื่อรับ", photoUrl: podPhoto, signatureUrl: podSignature },
@@ -167,7 +168,7 @@ function deliveredShipment(placedAt: string, trackingNumber: string, branch: str
 
 /**
  * Phase 05 mock purchase history — covers every tracking state for UX
- * review (State 1–6 = สั่งซื้อสำเร็จ → จัดส่งสำเร็จ) plus pending-payment and
+ * review (State 1-5 = สั่งซื้อสำเร็จ to จัดส่งสำเร็จ, two orders in กำลังจัดส่ง) plus pending-payment and
  * cancelled (ORD-2026-1037 is inside its payment window; ORD-2026-1026
  * missed it and reads as auto-cancelled). ORD-2026-1027 carries the full multi-hub DHL history and the
  * SAVE50 coupon; ORD-2026-1029 redeems 100 coins — exactly what 1027 (the
@@ -189,7 +190,7 @@ const ORDER_SEEDS: Order[] = [
   {
     // State 1 — สั่งซื้อสำเร็จ (paid, not packed yet)
     id: "ORD-2026-1032",
-    status: "preparing",
+    status: "ordered",
     placedAt: "2026-10-02T09:32:00+07:00",
     ...priced([lipTint("01 Melody Pink", 299, 2)], "พร้อมเพย์"),
     shippingAddress: HOME,
@@ -212,7 +213,7 @@ const ORDER_SEEDS: Order[] = [
     },
   },
   {
-    // State 3 — ส่งให้บริษัทขนส่ง
+    // State 3 — ขนส่งกำลังเข้ารับพัสดุ
     id: "ORD-2026-1030",
     status: "handed_over",
     placedAt: "2026-09-30T13:05:00+07:00",
@@ -225,12 +226,12 @@ const ORDER_SEEDS: Order[] = [
       events: [
         { status: "ordered", timestamp: "2026-09-30T13:05:00+07:00", description: "ได้รับคำสั่งซื้อเรียบร้อย" },
         { status: "preparing", timestamp: "2026-09-30T17:40:00+07:00", description: "Charmiss กำลังแพ็กสินค้าของคุณ" },
-        { status: "shipped", timestamp: "2026-10-01T16:20:00+07:00", description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+        { status: "shipped", timestamp: "2026-10-01T16:20:00+07:00", description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
       ],
     },
   },
   {
-    // State 4 — อยู่ระหว่างขนส่ง
+    // State 4 — กำลังจัดส่ง (between DHL hubs)
     id: "ORD-2026-1029",
     status: "shipping",
     placedAt: "2026-09-28T10:12:00+07:00",
@@ -243,14 +244,14 @@ const ORDER_SEEDS: Order[] = [
       events: [
         { status: "ordered", timestamp: "2026-09-28T10:12:00+07:00", description: "ได้รับคำสั่งซื้อและชำระเงินเรียบร้อย" },
         { status: "preparing", timestamp: "2026-09-28T15:30:00+07:00", description: "Charmiss กำลังแพ็กสินค้าของคุณ" },
-        { status: "shipped", timestamp: "2026-09-29T11:05:00+07:00", description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+        { status: "shipped", timestamp: "2026-09-29T11:05:00+07:00", description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
         { status: "in_transit", timestamp: "2026-09-29T22:40:00+07:00", description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" },
         { status: "in_transit", timestamp: "2026-10-01T06:15:00+07:00", description: "พัสดุออกจากศูนย์คัดแยก กำลังเดินทางไปยังสาขาปลายทาง", location: "DHL Hub บางพลี" },
       ],
     },
   },
   {
-    // State 5 — กำลังนำส่ง
+    // State 4 — กำลังจัดส่ง (courier on the way today)
     id: "ORD-2026-1028",
     status: "shipping",
     placedAt: "2026-09-27T19:48:00+07:00",
@@ -263,15 +264,15 @@ const ORDER_SEEDS: Order[] = [
       events: [
         { status: "ordered", timestamp: "2026-09-27T19:48:00+07:00", description: "ได้รับคำสั่งซื้อและชำระเงินเรียบร้อย" },
         { status: "preparing", timestamp: "2026-09-28T09:20:00+07:00", description: "Charmiss กำลังแพ็กสินค้าของคุณ" },
-        { status: "shipped", timestamp: "2026-09-28T16:00:00+07:00", description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+        { status: "shipped", timestamp: "2026-09-28T16:00:00+07:00", description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
         { status: "in_transit", timestamp: "2026-09-29T02:10:00+07:00", description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" },
         { status: "in_transit", timestamp: "2026-10-02T05:50:00+07:00", description: "พัสดุถึงสาขาปลายทาง", location: "DHL สาขาสาทร" },
-        { status: "out_for_delivery", timestamp: "2026-10-02T08:30:00+07:00", description: "พนักงานกำลังนำส่งพัสดุถึงคุณวันนี้", location: "DHL สาขาสาทร" },
+        { status: "in_transit", timestamp: "2026-10-02T08:30:00+07:00", description: "พนักงานกำลังนำส่งพัสดุถึงคุณวันนี้", location: "DHL สาขาสาทร" },
       ],
     },
   },
   {
-    // State 6 — จัดส่งสำเร็จ (full timeline for UX review)
+    // State 5 — จัดส่งสำเร็จ (full timeline for UX review)
     id: "ORD-2026-1027",
     status: "completed",
     placedAt: "2026-09-12T09:32:00+07:00",
@@ -284,14 +285,14 @@ const ORDER_SEEDS: Order[] = [
       events: [
         { status: "ordered", timestamp: "2026-09-12T09:32:00+07:00", description: "ได้รับคำสั่งซื้อและชำระเงินเรียบร้อย" },
         { status: "preparing", timestamp: "2026-09-12T14:20:00+07:00", description: "Charmiss กำลังแพ็กสินค้าของคุณ" },
-        { status: "shipped", timestamp: "2026-09-13T10:15:00+07:00", description: "ส่งมอบพัสดุให้ DHL แล้ว", location: "คลังสินค้า Charmiss บางนา" },
+        { status: "shipped", timestamp: "2026-09-13T10:15:00+07:00", description: "เรียก DHL เข้ารับพัสดุแล้ว", location: "คลังสินค้า Charmiss บางนา" },
         { status: "in_transit", timestamp: "2026-09-13T21:05:00+07:00", description: "พัสดุถึงศูนย์คัดแยก", location: "DHL Hub บางพลี" },
         { status: "in_transit", timestamp: "2026-09-14T04:40:00+07:00", description: "พัสดุออกจากศูนย์คัดแยก", location: "DHL Hub บางพลี" },
         { status: "in_transit", timestamp: "2026-09-14T06:55:00+07:00", description: "พัสดุถึงสาขาปลายทาง", location: "DHL สาขาวัฒนา" },
-        { status: "out_for_delivery", timestamp: "2026-09-14T08:30:00+07:00", description: "พนักงานกำลังนำส่งพัสดุ", location: "DHL สาขาวัฒนา" },
+        { status: "in_transit", timestamp: "2026-09-14T08:30:00+07:00", description: "พนักงานกำลังนำส่งพัสดุ", location: "DHL สาขาวัฒนา" },
         { status: "delivered", timestamp: "2026-09-14T13:12:00+07:00", description: "จัดส่งสำเร็จ ผู้รับ: Nutcha S.", location: "กรุงเทพมหานคร" },
       ],
-      // Mock: what DHL's API sends with the delivered scan; it's what made this order ส่งสำเร็จ (and credited its คะแนน).
+      // Mock: what DHL's API sends with the delivered scan; it's what made this order จัดส่งสำเร็จ (and credited its คะแนน).
       proofOfDelivery: { deliveredAt: "2026-09-14T13:12:00+07:00", receivedBy: "Nutcha S.", method: "ผู้รับลงชื่อรับ", photoUrl: podPhoto, signatureUrl: podSignature },
     },
   },

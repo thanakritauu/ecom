@@ -15,7 +15,6 @@ import { formatAdminCurrency } from "~/lib/adminDashboard";
 import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
-  FULFILLMENT_STATUS_META,
   CANCELLED_BY_LABEL,
   canCancelOrder,
   formatOrderAddress,
@@ -78,7 +77,7 @@ export default function AdminOrderDetailPage() {
       setPendingStatus(null);
     } catch (err) {
       pushToast(
-        err instanceof Error && err.message === "TRACKING_REQUIRED" ? "กรุณากรอกเลขพัสดุ DHL ก่อนส่งมอบพัสดุ" : "เปลี่ยนสถานะไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
+        err instanceof Error && err.message === "TRACKING_REQUIRED" ? "กรุณากรอกเลขพัสดุ DHL ก่อนเรียก DHL เข้ารับพัสดุ" : "เปลี่ยนสถานะไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
         "error",
       );
     } finally {
@@ -140,7 +139,6 @@ export default function AdminOrderDetailPage() {
                   <div class="flex flex-col gap-2">
                     <StatusRow label="สถานะคำสั่งซื้อ" tone={ORDER_STATUS_META[o().orderStatus].tone} value={ORDER_STATUS_META[o().orderStatus].label} />
                     <StatusRow label="การชำระเงิน" tone={PAYMENT_STATUS_META[o().paymentStatus].tone} value={PAYMENT_STATUS_META[o().paymentStatus].label} />
-                    <StatusRow label="การจัดส่ง" tone={FULFILLMENT_STATUS_META[o().fulfillmentStatus].tone} value={FULFILLMENT_STATUS_META[o().fulfillmentStatus].label} />
                   </div>
                   <Show when={o().orderStatus === "pending_payment"}>
                     <p class="rounded-card bg-warning-soft px-3 py-2 text-sm text-ink">
@@ -322,7 +320,7 @@ export default function AdminOrderDetailPage() {
             {/* "เปลี่ยนสถานะ" is exactly the kind of action Global Admin UX
                 Rule #1 names directly — always reachable rather than buried
                 partway down a long Detail page. Only rendered at all once
-                there's something to change to (ส่งสำเร็จ / ยกเลิกแล้ว
+                there's something to change to (จัดส่งสำเร็จ / ยกเลิกแล้ว
                 have none). */}
             <Show when={nextActions().length > 0}>
               <AdminFloatingBar>
@@ -330,7 +328,7 @@ export default function AdminOrderDetailPage() {
                   <span class="hidden text-sm font-medium text-ink-gray sm:inline">เปลี่ยนสถานะคำสั่งซื้อ</span>
                   <div class="ml-auto flex flex-wrap items-center gap-2">
                     <Show when={nextActions().some((a) => needsTracking(a.status))}>
-                      <span class="text-xs text-ink-gray">กรอกเลขพัสดุ DHL ก่อนส่งมอบพัสดุ</span>
+                      <span class="text-xs text-ink-gray">กรอกเลขพัสดุ DHL ก่อนเรียกเข้ารับพัสดุ</span>
                     </Show>
                     <For each={nextActions()}>
                       {(action) => (
