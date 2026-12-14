@@ -394,8 +394,9 @@ const PROMOTION_PAGE_SEEDS: (Omit<PromotionPage, "createdAt" | "updatedAt"> & { 
     sections: [],
     startDate: "2026-09-01",
     startTime: "00:00",
-    endDate: "2026-10-31",
-    endTime: "23:59",
+    // No end date: the page stays open by its link (it's hidden from the menu instead, `adminNavigation.ts` nav-101).
+    endDate: "",
+    endTime: "",
   },
   {
     id: "promo-page-004",
@@ -571,8 +572,10 @@ export function withLateSeedPages(stored: PromotionPage[]): PromotionPage[] {
  *    on-page order, so `/` renders exactly as before.
  *  - v6: the Glow in Motion YouTube film joins the homepage hero as its last
  *    slide, only while that hero still holds exactly the three seed images.
+ *  - v7: the Iconic Glow page loses its 31 Oct end date (still the seed's), so
+ *    its link keeps working while the menu hides it.
  */
-export const PROMOTION_PAGE_SEED_VERSION = 6;
+export const PROMOTION_PAGE_SEED_VERSION = 7;
 
 /** Retired slugs → their current slug, so `/promotion/<old>` redirects instead of 404ing on links shared before a rename. */
 export const LEGACY_PROMOTION_SLUGS: Record<string, string> = { "charmiss-x-sanrio": "iconic-glow" };
@@ -581,7 +584,8 @@ export function upgradePromotionPageSeeds(stored: PromotionPage[], fromVersion: 
   const v3 = fromVersion >= 3 ? stored : upgradeToV3(stored, fromVersion);
   const v4 = fromVersion >= 4 ? v3 : upgradeToV4(v3);
   const v5 = fromVersion >= 5 ? v4 : upgradeToV5(v4);
-  return fromVersion >= 6 ? v5 : upgradeToV6(v5);
+  const v6 = fromVersion >= 6 ? v5 : upgradeToV6(v5);
+  return fromVersion >= 7 ? v6 : v6.map((p) => (p.id === "promo-page-003" && p.endDate === "2026-10-31" ? { ...p, endDate: "", endTime: "" } : p));
 }
 
 const SEED_HERO_IMAGE_IDS = ["hero-asset-iconic-glow", "hero-asset-juicy-cheek", "hero-asset-acne-balance"];

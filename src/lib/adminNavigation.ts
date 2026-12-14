@@ -234,7 +234,8 @@ export const BOTTOM_NAV_PROMOTION_FALLBACK_HREF = "/promotion/flash-sale";
  */
 const NAVIGATION_SEEDS: (Omit<NavigationItem, "createdAt" | "updatedAt"> & { id: string })[] = [
   // Figma node 132:2352 — the storefront nav, left to right; each label links to the page it names.
-  { id: "nav-101", label: "Iconic Glow", icon: glowIcon, order: 1, visible: true, targetType: "promotion_page", targetId: "promo-page-003" },
+  // Hidden from the menu for now (the page itself stays open at /promotion/iconic-glow); Admin can switch it back on.
+  { id: "nav-101", label: "Iconic Glow", icon: glowIcon, order: 1, visible: false, targetType: "promotion_page", targetId: "promo-page-003" },
   { id: "nav-102", label: "Flash Sale", icon: flashSaleIcon, order: 2, visible: true, targetType: "promotion_page", targetId: "promo-page-009" },
   { id: "nav-103", label: "ขายดี", icon: bestSellerIcon, order: 3, visible: true, targetType: "promotion_page", targetId: "promo-page-010" },
   { id: "nav-006", label: "มาใหม่", icon: newIcon, order: 4, visible: true, targetType: "promotion_page", targetId: "promo-page-006" },
@@ -272,6 +273,10 @@ function withSequentialOrder(list: NavigationItem[]): NavigationItem[] {
  * memory until Admin has done so.
  */
 export const NAV_LATE_SEEDS_KEY = "charmiss:admin:navigation:late-seeds:coupon";
+
+/** One-time: a menu saved while "Iconic Glow" was still shown gets it hidden once; after that it's Admin's own switch. */
+export const NAV_HIDE_ICONIC_GLOW_KEY = "charmiss:admin:navigation:hide-iconic-glow";
+export const hideIconicGlowOnce = (list: NavigationItem[]): NavigationItem[] => list.map((item) => (item.id === "nav-101" ? { ...item, visible: false } : item));
 
 export function withLateNavigationSeeds(list: NavigationItem[]): NavigationItem[] {
   if (list.some((item) => item.id === "nav-104" || item.targetType === "coupon_page")) return list;

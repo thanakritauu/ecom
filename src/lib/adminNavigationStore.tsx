@@ -5,7 +5,7 @@ import {
   type NavigationItemFormValues,
   buildMockNavigationItems,
   normalizeNavigationItem,
-  NAV_LATE_SEEDS_KEY,
+  NAV_LATE_SEEDS_KEY, NAV_HIDE_ICONIC_GLOW_KEY, hideIconicGlowOnce,
   withLateNavigationSeeds,
 } from "./adminNavigation";
 
@@ -42,9 +42,14 @@ export function AdminNavigationProvider(props: { children: JSX.Element }) {
           list = withLateNavigationSeeds(list);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
         }
+        if (!localStorage.getItem(NAV_HIDE_ICONIC_GLOW_KEY)) {
+          list = hideIconicGlowOnce(list);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        }
         setItems(list);
       }
       localStorage.setItem(NAV_LATE_SEEDS_KEY, "1");
+      localStorage.setItem(NAV_HIDE_ICONIC_GLOW_KEY, "1");
     } catch {
       // storage unavailable — stays in-memory for this tab.
     }
