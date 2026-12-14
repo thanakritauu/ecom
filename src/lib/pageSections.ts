@@ -241,7 +241,26 @@ export function isValidYoutubeUrl(url: string): boolean {
 
 export function getYoutubeEmbedUrl(url: string): string | null {
   const id = extractYoutubeVideoId(url);
-  return id ? `https://www.youtube.com/embed/${id}` : null;
+  return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+}
+
+/**
+ * The Hero's playing form of a YouTube slide, a background film: muted autoplay (the only autoplay browsers
+ * allow), inline on iPhone, looping, no YouTube controls (the slide must stay swipeable, so the player takes
+ * no touches), and `enablejsapi` so the slide's own sound button can unmute it via postMessage.
+ */
+export function getYoutubeAutoplayUrl(url: string, origin?: string): string | null {
+  const id = extractYoutubeVideoId(url);
+  if (!id) return null;
+  const params = new URLSearchParams({ autoplay: "1", mute: "1", playsinline: "1", loop: "1", playlist: id, controls: "0", rel: "0", cc_load_policy: "0", iv_load_policy: "3", enablejsapi: "1" });
+  if (origin) params.set("origin", origin);
+  return `https://www.youtube-nocookie.com/embed/${id}?${params}`;
+}
+
+/** YouTube's own cover image for a video (hqdefault exists for every video; maxres does not). */
+export function getYoutubeThumbnailUrl(url: string): string | null {
+  const id = extractYoutubeVideoId(url);
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
 }
 
 /** An incomplete asset (no file/URL yet, or an invalid YouTube URL) must never be allowed to save — called from `validatePublishRequirements` for every "hero" section. */

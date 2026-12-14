@@ -1,11 +1,19 @@
-import { Show } from "solid-js";
+import { createEffect, createSignal, on, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { Carousel } from "../shared/Carousel";
+import { Carousel, type CarouselSlide } from "../shared/Carousel";
 import { Artwork } from "../shared/Artwork";
 import { Button } from "../shared/Button";
 import { useHomepageContent } from "~/lib/homepageContent";
 import { useStorefrontDestinationLookups } from "~/lib/storefrontDestinationLookups";
-import { resolveHomepageDestinationHref, getYoutubeEmbedUrl, type HomepageSection, type HeroAsset } from "~/lib/adminHomepage";
+import {
+  resolveHomepageDestinationHref,
+  extractYoutubeVideoId,
+  getYoutubeAutoplayUrl,
+  getYoutubeThumbnailUrl,
+  HERO_GLOW_IN_MOTION_YOUTUBE,
+  type HomepageSection,
+  type HeroAsset,
+} from "~/lib/adminHomepage";
 import heroBanner1Desktop from "~/assets/images/hero/hero-banner-1-desktop.webp";
 import heroBanner1Tablet from "~/assets/images/hero/hero-banner-1-tablet.webp";
 import heroBanner1Mobile from "~/assets/images/hero/hero-banner-1-mobile.webp";
@@ -16,7 +24,7 @@ import heroAcneBalanceDesktop from "~/assets/images/hero/hero-banner-3-desktop.w
 import heroAcneBalanceTablet from "~/assets/images/hero/hero-banner-3-tablet.webp";
 import heroAcneBalanceMobile from "~/assets/images/hero/hero-banner-3-mobile.webp";
 import { BANNER_ASPECT_CLASS } from "~/components/shared/ResponsiveBanner";
-import { ResponsiveMedia } from "~/components/shared/MediaView";
+import { ResponsiveMedia, SoundToggleButton } from "~/components/shared/MediaView";
 import { heroAssetDesktopMedia } from "~/lib/pageSections";
 import type { ResponsiveMediaSet } from "~/lib/media";
 
@@ -40,7 +48,63 @@ import type { ResponsiveMediaSet } from "~/lib/media";
  */
 const HERO_ASPECT_CLASS = BANNER_ASPECT_CLASS;
 
-const heroSlides = [
+/** The Glow in Motion film runs 61 s; its slide stays up that long plus a moment for the player to start. */
+const GLOW_IN_MOTION_SLIDE_MS = 64_000;
+
+/** How long a YouTube slide stays up: the full film when it's one we know, the carousel's usual time otherwise. */
+const youtubeSlideDuration = (source: string) =>
+  extractYoutubeVideoId(source) === extractYoutubeVideoId(HERO_GLOW_IN_MOTION_YOUTUBE) ? GLOW_IN_MOTION_SLIDE_MS : undefined;
+
+/**
+ * A YouTube slide in the Hero box. YouTube's cover (blurred, edge to edge) fills the box, with the 16:9 film
+ * centered on top at the largest size that fits, so no breakpoint crops the film or shows black bars. The
+ * player only exists while `playing`: it starts from the top, muted (the only autoplay browsers allow), each
+ * time the slide comes into view, and is gone (no sound, no data) once the carousel moves on. It plays as a
+ * background film: the player takes no touches (so a swipe still moves the carousel) and our own sound
+ * button unmutes it. youtube-nocookie keeps YouTube's tracking cookies off.
+ */
+export function HeroYoutube(props: { source: string; alt: string; playing: boolean }) {
+  let frame: HTMLIFrameElement | undefined;
+  const [muted, setMuted] = createSignal(true);
+  // The player is browser-only (it needs this page's origin for postMessage), so it never renders on the server.
+  const [mounted, setMounted] = createSignal(false);
+  onMount(() => setMounted(true));
+  // Every return to the slide starts the film over, muted, like the first time.
+  createEffect(on(() => props.playing, (playing) => !playing && setMuted(true), { defer: true }));
+  const toggleSound = () => {
+    const next = !muted();
+    setMuted(next);
+    frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: next ? "mute" : "unMute", args: [] }), "*");
+  };
+  const thumb = () => getYoutubeThumbnailUrl(props.source) ?? "";
+
+  return (
+    <div class={`relative overflow-hidden bg-ink ${HERO_ASPECT_CLASS}`} style={{ "container-type": "size" }}>
+      <img src={thumb()} alt="" aria-hidden="true" loading="lazy" class="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" />
+      <div class="absolute left-1/2 top-1/2 aspect-video -translate-x-1/2 -translate-y-1/2" style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}>
+        <img src={thumb()} alt={props.alt} loading="lazy" class="absolute inset-0 size-full object-cover" />
+        <Show when={mounted() && props.playing && getYoutubeAutoplayUrl(props.source, location.origin)}>
+          {(src) => (
+            <iframe
+              ref={frame}
+              class="pointer-events-none absolute inset-0 size-full border-0"
+              src={src()}
+              title={props.alt}
+              tabindex="-1"
+              allow="autoplay; encrypted-media; picture-in-picture"
+              referrerpolicy="strict-origin-when-cross-origin"
+            />
+          )}
+        </Show>
+      </div>
+      <Show when={mounted() && props.playing}>
+        <SoundToggleButton muted={muted()} onToggle={toggleSound} class="right-1 top-1" />
+      </Show>
+    </div>
+  );
+}
+
+const heroSlides: CarouselSlide[] = [
   {
     id: "iconic-glow",
     content: (
@@ -86,6 +150,13 @@ const heroSlides = [
       />
     ),
   },
+  {
+    id: "glow-in-motion",
+    duration: GLOW_IN_MOTION_SLIDE_MS,
+    content: (active) => (
+      <HeroYoutube source={HERO_GLOW_IN_MOTION_YOUTUBE} alt="GLOW IN MOTION เปิดผิวโกลว์เรียกแสง กับ โฟร์ท ณัฐวรรธน์" playing={active()} />
+    ),
+  },
 ];
 
 /**
@@ -103,7 +174,7 @@ const heroSlides = [
  * page-level heading of its own either, so it keeps this prop's default
  * (`"h2"`) unchanged rather than gaining a second, redundant `<h1>`.
  */
-export function AdminHeroSlide(props: { section: HomepageSection; asset?: HeroAsset; headingLevel?: "h1" | "h2" }) {
+export function AdminHeroSlide(props: { section: HomepageSection; asset?: HeroAsset; headingLevel?: "h1" | "h2"; /** false while a carousel shows another slide; a YouTube asset plays only while true. */ active?: boolean }) {
   const lookups = useStorefrontDestinationLookups();
   const href = () => resolveHomepageDestinationHref(props.section.cta.destination, lookups);
   const Heading = () => (props.headingLevel === "h1" ? "h1" : "h2");
@@ -120,7 +191,7 @@ export function AdminHeroSlide(props: { section: HomepageSection; asset?: HeroAs
         when={props.asset?.type === "youtube" ? props.asset : undefined}
         fallback={<ResponsiveMedia media={heroMedia()} alt={alt()} objectFit="contain" class={HERO_ASPECT_CLASS} audioButtonClass="right-1 top-1" />}
       >
-        {(asset) => <Artwork kind="youtube" src={getYoutubeEmbedUrl(asset().source) ?? ""} alt={alt()} objectFit="contain" class={HERO_ASPECT_CLASS} />}
+        {(asset) => <HeroYoutube source={asset().source} alt={alt()} playing={props.active ?? true} />}
       </Show>
       <Show when={props.section.eyebrow || props.section.title || props.section.description || (href() && props.section.cta.label)}>
         <div class="absolute inset-x-0 bottom-0 flex flex-col items-start gap-2 bg-gradient-to-t from-ink/60 to-transparent p-4 text-white sm:p-8">
@@ -154,7 +225,13 @@ export function HeroBanner() {
     heroSections().length > 0
       ? heroSections().flatMap((s) =>
           s.assets.length > 0
-            ? s.assets.map((asset) => ({ id: `${s.id}-${asset.id}`, content: <AdminHeroSlide section={s} asset={asset} /> }))
+            ? s.assets.map(
+                (asset): CarouselSlide => ({
+                  id: `${s.id}-${asset.id}`,
+                  duration: asset.type === "youtube" ? youtubeSlideDuration(asset.source) : undefined,
+                  content: (active) => <AdminHeroSlide section={s} asset={asset} active={active()} />,
+                }),
+              )
             : [{ id: s.id, content: <AdminHeroSlide section={s} /> }],
         )
       : heroSlides;

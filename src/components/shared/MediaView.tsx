@@ -89,9 +89,7 @@ function VideoMedia(props: FitProps & { video: VideoMediaItem }) {
   const showPosterOnly = () => still() || failed();
   const fitStyle = () => ({ "object-fit": props.objectFit ?? "cover", "object-position": props.objectPosition ?? "center" });
 
-  const toggleSound = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const toggleSound = () => {
     const next = !muted();
     setMuted(next);
     if (videoRef) {
@@ -130,23 +128,35 @@ function VideoMedia(props: FitProps & { video: VideoMediaItem }) {
             }}
           />
           <Show when={props.video.hasAudio}>
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-label={muted() ? "เปิดเสียง" : "ปิดเสียง"}
-              aria-pressed={!muted()}
-              class={`group absolute z-10 flex size-11 items-center justify-center ${props.audioButtonClass ?? "bottom-1 right-1"}`}
-            >
-              <span class="flex size-8 items-center justify-center rounded-pill bg-white/80 text-ink shadow-card transition-colors lg:group-hover:bg-white" aria-hidden="true">
-                <Show when={muted()} fallback={<SpeakerOnIcon class="size-4" />}>
-                  <SpeakerOffIcon class="size-4" />
-                </Show>
-              </span>
-            </button>
+            <SoundToggleButton muted={muted()} onToggle={toggleSound} class={props.audioButtonClass} />
           </Show>
         </div>
       </Match>
     </Switch>
+  );
+}
+
+/** The one sound on/off button over any banner video (a file or the Hero's YouTube film): 44px hit area, 32px white pill. */
+export function SoundToggleButton(props: { muted: boolean; onToggle: () => void; class?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        // Banners often sit inside a link: the button must not open it.
+        e.preventDefault();
+        e.stopPropagation();
+        props.onToggle();
+      }}
+      aria-label={props.muted ? "เปิดเสียง" : "ปิดเสียง"}
+      aria-pressed={!props.muted}
+      class={`group absolute z-10 flex size-11 items-center justify-center ${props.class ?? "bottom-1 right-1"}`}
+    >
+      <span class="flex size-8 items-center justify-center rounded-pill bg-white/80 text-ink shadow-card transition-colors lg:group-hover:bg-white" aria-hidden="true">
+        <Show when={props.muted} fallback={<SpeakerOnIcon class="size-4" />}>
+          <SpeakerOffIcon class="size-4" />
+        </Show>
+      </span>
+    </button>
   );
 }
 

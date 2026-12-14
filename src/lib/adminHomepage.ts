@@ -45,12 +45,17 @@ const TODAY_LABEL = "18 ก.ย. 2569";
 
 export const HOMEPAGE_HERO_SECTION_ID = "home-sec-hero-1";
 
-/** `HeroBanner.tsx`'s three slides (iconic-glow / juicy-cheek / acne-balance), Desktop 1920×640 + Tablet 1024×768 + Mobile 750×1000 each. Fixed ids — same baseline-purity rule as `makeSection`. */
+/** The Glow in Motion film, last slide of the Home hero (61 s, autoplays muted). */
+export const HERO_GLOW_IN_MOTION_YOUTUBE = "https://www.youtube.com/watch?v=xv8R0w-4Sqw";
+export const HERO_GLOW_IN_MOTION_ASSET_ID = "hero-asset-glow-in-motion";
+
+/** `HeroBanner.tsx`'s four slides (three images + the Glow in Motion film) (iconic-glow / juicy-cheek / acne-balance), Desktop 1920×640 + Tablet 1024×768 + Mobile 750×1000 each. Fixed ids — same baseline-purity rule as `makeSection`. */
 export function buildLiveHeroAssets(): HeroAsset[] {
   return [
     { id: "hero-asset-iconic-glow", type: "image", source: heroBanner1Desktop, tabletSource: heroBanner1Tablet, mobileSource: heroBanner1Mobile },
     { id: "hero-asset-juicy-cheek", type: "image", source: heroJuicyCheekDesktop, tabletSource: heroJuicyCheekTablet, mobileSource: heroJuicyCheekMobile },
     { id: "hero-asset-acne-balance", type: "image", source: heroAcneBalanceDesktop, tabletSource: heroAcneBalanceTablet, mobileSource: heroAcneBalanceMobile },
+    { id: HERO_GLOW_IN_MOTION_ASSET_ID, type: "youtube", source: HERO_GLOW_IN_MOTION_YOUTUBE },
   ];
 }
 

@@ -9,8 +9,16 @@ import { ChevronIcon } from "~/components/shared/ChevronIcon";
  * for the dot indicator and aria-live announcement. Shared by Hero and the
  * Promo banner so both get the same swipe/keyboard/a11y behavior for free.
  */
+export type CarouselSlide = {
+  id: string;
+  /** A function gets `active()`, true while this slide is the one showing (e.g. so a video plays only then). */
+  content: JSX.Element | ((active: () => boolean) => JSX.Element);
+  /** This slide's own autoplay time in ms (e.g. a video's length); the carousel's `autoPlay` otherwise. */
+  duration?: number;
+};
+
 export function Carousel(props: {
-  slides: { id: string; content: JSX.Element }[];
+  slides: CarouselSlide[];
   showDots?: boolean;
   showArrows?: boolean;
   label: string;
@@ -61,23 +69,34 @@ export function Carousel(props: {
     clearTimeout(scrollTimeout);
     scrollTimeout = setTimeout(() => {
       if (!trackRef) return;
-      setIndex(Math.round(trackRef.scrollLeft / trackRef.clientWidth));
+      const i = Math.round(trackRef.scrollLeft / trackRef.clientWidth);
+      setIndex(i);
+      // A native swipe lands here without going through scrollToIndex: catch up, and give the new slide its full time.
+      if (isSettled() && i !== pendingIndex) {
+        pendingIndex = i;
+        restartAutoPlay();
+      }
     }, 80);
   };
 
-  let autoPlayTimer: ReturnType<typeof setInterval> | undefined;
+  // One timeout per slide (not one interval), so a slide with its own `duration` stays up for exactly that long.
+  let autoPlayTimer: ReturnType<typeof setTimeout> | undefined;
   const stopAutoPlay = () => {
-    if (autoPlayTimer) clearInterval(autoPlayTimer);
+    clearTimeout(autoPlayTimer);
     autoPlayTimer = undefined;
   };
   const startAutoPlay = () => {
     const interval = props.autoPlay;
     if (!interval || count() <= 1) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (autoPlayTimer) clearInterval(autoPlayTimer);
-    autoPlayTimer = setInterval(() => {
-      if (!paused()) scrollToIndex(pendingIndex + 1);
-    }, interval);
+    const tick = (delay: number) => {
+      clearTimeout(autoPlayTimer);
+      autoPlayTimer = setTimeout(() => {
+        if (paused() || !isSettled()) tick(interval);
+        else scrollToIndex(pendingIndex + 1);
+      }, delay);
+    };
+    tick(props.slides[pendingIndex]?.duration ?? interval);
   };
   // Any manual navigation (arrow, dot, keyboard, drag) should feel like a
   // fresh countdown rather than an autoplay tick sneaking in moments later —
@@ -222,7 +241,7 @@ export function Carousel(props: {
               aria-label={`${i() + 1} จาก ${count()}`}
               aria-hidden={index() !== i()}
             >
-              {slide.content}
+              {typeof slide.content === "function" ? slide.content(() => index() === i()) : slide.content}
             </div>
           )}
         </For>

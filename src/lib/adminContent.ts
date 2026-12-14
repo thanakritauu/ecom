@@ -1,7 +1,7 @@
 import type { StatusTone } from "~/components/admin/StatusBadge";
 import { isValidDateRange } from "./adminMarketing";
 import { normalizeHomepageSection, isHomepageSectionType, isBuiltinSectionType, validateHeroAssets, isValidYoutubeUrl, type HomepageSection, type HomepageDestination } from "./pageSections";
-import { buildBuiltinSections, buildHomepageSectionBaseline, buildLiveHeroAssets, HOMEPAGE_HERO_SECTION_ID } from "./adminHomepage";
+import { buildBuiltinSections, buildHomepageSectionBaseline, buildLiveHeroAssets, HERO_GLOW_IN_MOTION_ASSET_ID, HOMEPAGE_HERO_SECTION_ID } from "./adminHomepage";
 import heroBanner1 from "~/assets/images/hero/hero-banner-1.png";
 import heroBanner2 from "~/assets/images/hero/hero-banner-2.png";
 import heroBanner3 from "~/assets/images/hero/hero-banner-3.png";
@@ -569,8 +569,10 @@ export function withLateSeedPages(stored: PromotionPage[]): PromotionPage[] {
  *  - v5: the homepage's hardcoded blocks (Flash Sale ... FAQ) became built-in
  *    sections; a homepage without any gets them appended, enabled, in the old
  *    on-page order, so `/` renders exactly as before.
+ *  - v6: the Glow in Motion YouTube film joins the homepage hero as its last
+ *    slide, only while that hero still holds exactly the three seed images.
  */
-export const PROMOTION_PAGE_SEED_VERSION = 5;
+export const PROMOTION_PAGE_SEED_VERSION = 6;
 
 /** Retired slugs → their current slug, so `/promotion/<old>` redirects instead of 404ing on links shared before a rename. */
 export const LEGACY_PROMOTION_SLUGS: Record<string, string> = { "charmiss-x-sanrio": "iconic-glow" };
@@ -578,7 +580,27 @@ export const LEGACY_PROMOTION_SLUGS: Record<string, string> = { "charmiss-x-sanr
 export function upgradePromotionPageSeeds(stored: PromotionPage[], fromVersion: number): PromotionPage[] {
   const v3 = fromVersion >= 3 ? stored : upgradeToV3(stored, fromVersion);
   const v4 = fromVersion >= 4 ? v3 : upgradeToV4(v3);
-  if (fromVersion >= 5) return v4;
+  const v5 = fromVersion >= 5 ? v4 : upgradeToV5(v4);
+  return fromVersion >= 6 ? v5 : upgradeToV6(v5);
+}
+
+const SEED_HERO_IMAGE_IDS = ["hero-asset-iconic-glow", "hero-asset-juicy-cheek", "hero-asset-acne-balance"];
+
+function upgradeToV6(v5: PromotionPage[]): PromotionPage[] {
+  const film = buildLiveHeroAssets().find((a) => a.id === HERO_GLOW_IN_MOTION_ASSET_ID)!;
+  return v5.map((p) =>
+    p.isHomepage
+      ? {
+          ...p,
+          sections: p.sections.map((sec) =>
+            sec.id === HOMEPAGE_HERO_SECTION_ID && sec.assets.map((a) => a.id).join() === SEED_HERO_IMAGE_IDS.join() ? { ...sec, assets: [...sec.assets, film] } : sec,
+          ),
+        }
+      : p,
+  );
+}
+
+function upgradeToV5(v4: PromotionPage[]): PromotionPage[] {
   // v5 — built-in home blocks join the homepage's section list (after everything already there).
   // The hero carousel used to sit on top whatever its list position, and now follows the list, so it moves to the front.
   return v4.map((p) => {
