@@ -11,7 +11,7 @@ import flashSaleBolt from "~/assets/icons/flash-sale-bolt-bar.svg";
  * The card bar is its own size container: everything inside (bolt, label,
  * digits) scales down together on narrow cards (2-up mobile rail, 5-up at
  * 1024px) and reaches Figma's 12px/16px sizing once the bar is ≥200px wide —
- * the "สิ้นสุดภายใน" label is never hidden.
+ * the "สิ้นสุดใน" label is never hidden.
  */
 export function FlashSaleBar(props: { endsAt: number; size?: "card" | "lg"; class?: string }) {
   const lg = () => props.size === "lg";
@@ -38,7 +38,7 @@ export function FlashSaleBar(props: { endsAt: number; size?: "card" | "lg"; clas
               lg() ? "text-base" : "text-[9px] [@container(min-width:170px)]:text-[10px] [@container(min-width:200px)]:text-xs"
             }`}
           >
-            สิ้นสุดภายใน
+            สิ้นสุดใน
           </span>
         </span>
         <CountdownTimer endsAt={props.endsAt} size={lg() ? "bar-lg" : "bar"} />

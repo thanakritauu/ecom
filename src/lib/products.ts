@@ -289,7 +289,7 @@ export const flashSaleProducts: Product[] = Array.from({ length: 12 }).map((_, i
   // index 1 is intentionally 0 — the one card in this catalog that exercises
   // the disabled "สินค้าหมด" (out of stock) state. Indexed with `% 8` so it
   // keeps cycling correctly now that this list is longer than 8.
-  stockLeft: [20, 0, 10, 10, 20, 20, 20, 20][i % 8],
+  stockLeft: [20, 0, 2, 10, 20, 20, 20, 20][i % 8],
   stockTotal: 30,
   flashSaleEndsAt: FLASH_SALE_ENDS_AT,
   variants: i % 3 === 0 ? undefined : shadeVariants,

@@ -17,10 +17,11 @@ import rays from "~/assets/images/home/flash-sale-rays.png";
 export function FlashSaleSection() {
   const catalog = useProductCatalog();
   const flashSaleProducts = () => catalog.products().filter(isFlashSale);
-  // The live campaign's round end (the soonest, when several campaigns run at once).
+  // When the whole Flash Sale ends: the latest round end when several campaigns run at once
+  // (each card still counts down to its own campaign).
   const endsAt = () => {
     const ends = flashSaleProducts().map((p) => p.flashSaleEndsAt).filter((t): t is number => typeof t === "number");
-    return ends.length > 0 ? Math.min(...ends) : undefined;
+    return ends.length > 0 ? Math.max(...ends) : undefined;
   };
 
   return (

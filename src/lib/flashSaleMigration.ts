@@ -74,7 +74,63 @@ export function migrateFlashCampaigns(products: LegacyFlashProduct[]): FlashSale
 export function ensureFlashCampaignsMigrated(legacyProducts: () => LegacyFlashProduct[]) {
   if (isServer) return;
   try {
-    if (localStorage.getItem(FLASH_CAMPAIGNS_STORAGE_KEY) !== null) return;
-    localStorage.setItem(FLASH_CAMPAIGNS_STORAGE_KEY, JSON.stringify(migrateFlashCampaigns(legacyProducts())));
+    if (localStorage.getItem(FLASH_CAMPAIGNS_STORAGE_KEY) === null) {
+      localStorage.setItem(FLASH_CAMPAIGNS_STORAGE_KEY, JSON.stringify(migrateFlashCampaigns(legacyProducts())));
+    }
+    ensureMultiDayDemo();
   } catch {}
+}
+
+/**
+ * Demo data: a ช่วงเวลา campaign that ends 2 days 14 hours 30 minutes from when
+ * it is set, so the cards show both countdowns side by side
+ * ("2 วัน : 14 : 30 : 00" here, hh : mm : ss on the daily round) with times that
+ * don't line up with the daily round's midnight end. Odd-numbered seed products
+ * move into it (out of the daily campaign). While its end is untouched in Admin
+ * it renews once less than a day is left, so the demo always shows days.
+ */
+const MULTI_DAY_DEMO_ID = "flashsale-multiday-demo";
+const MULTI_DAY_DEMO_FLAG = "charmiss:flash-multiday-demo:v2";
+const MULTI_DAY_DEMO_LENGTH = 2 * DAY + 14.5 * 3600_000;
+
+function ensureMultiDayDemo() {
+  const campaigns = JSON.parse(localStorage.getItem(FLASH_CAMPAIGNS_STORAGE_KEY) ?? "[]") as FlashSaleCampaign[];
+  const now = Date.now();
+  const start = bangkokDateTime(now);
+  const end = bangkokDateTime(Math.floor((now + MULTI_DAY_DEMO_LENGTH) / 60_000) * 60_000);
+  const window = { startDate: start.date, startTime: start.time, endDate: end.date, endTime: end.time };
+  const save = (c: FlashSaleCampaign) => {
+    localStorage.setItem(MULTI_DAY_DEMO_FLAG, `${c.endDate} ${c.endTime}`);
+    localStorage.setItem(FLASH_CAMPAIGNS_STORAGE_KEY, JSON.stringify(campaigns));
+  };
+
+  let demo = campaigns.find((c) => c.id === MULTI_DAY_DEMO_ID);
+  if (!demo) {
+    if (localStorage.getItem(MULTI_DAY_DEMO_FLAG) !== null) return; // removed in Admin
+    const moved: FlashCampaignItem[] = [];
+    for (const c of campaigns) {
+      c.items = c.items.filter((item) => {
+        const n = Number(item.productId.match(/^flash-(\d+)$/)?.[1]);
+        if (n % 2 === 1 && !moved.some((m) => m.productId === item.productId)) {
+          moved.push(item);
+          return false;
+        }
+        return true;
+      });
+    }
+    if (!moved.length) return;
+    demo = { ...emptyCampaign(MULTI_DAY_DEMO_ID, "แฟลชเซลหลายวัน"), ...window, items: moved };
+    campaigns.push(demo);
+    save(demo);
+    return;
+  }
+
+  const flag = localStorage.getItem(MULTI_DAY_DEMO_FLAG);
+  // v1 demo (ended 23:59, same hour as the daily round) or less than a day left: set a fresh window,
+  // unless Admin changed the end (it no longer matches what was set here).
+  const untouched = flag === null || flag === `${demo.endDate} ${demo.endTime}`;
+  const endsAt = Date.parse(`${demo.endDate}T${demo.endTime}:00+07:00`);
+  if (!untouched || (flag !== null && endsAt - now > DAY)) return;
+  Object.assign(demo, window);
+  save(demo);
 }
