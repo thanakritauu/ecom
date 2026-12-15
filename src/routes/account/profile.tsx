@@ -153,9 +153,9 @@ function ProfileForm(props: { user: User }) {
             {formatBirthDate(props.user.birthDate)}
           </p>
           <p class="text-xs leading-[1.75] text-ink-gray">
-            <Phrases text="หากต้องการแก้ไขวันเกิด กรุณาติดต่อ" />{" "}
+            <Phrases text="หากต้องการแก้ไขวันเกิด กรุณาติดต่อ LINE Official:" />{" "}
             <a href={CHARMISS_LINE_OA} target="_blank" rel="noopener noreferrer" class="inline-block font-medium text-brand-pink underline">
-              LINE Official: @Charmiss Cosmetics
+              @Charmiss Cosmetics
             </a>
           </p>
         </div>
