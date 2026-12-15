@@ -1,4 +1,5 @@
-import { createContext, createSignal, onMount, useContext, type Accessor, type JSX } from "solid-js";
+import { createContext, createSignal, onCleanup, onMount, useContext, type Accessor, type JSX } from "solid-js";
+import { MEMBER_MERGED_EVENT } from "./memberAccountStore";
 import { isServer } from "solid-js/web";
 import { type Customer, type CustomerFormValues, assignCustomerNumbers, buildMockCustomers, normalizeCustomer } from "./adminCustomers";
 
@@ -91,6 +92,17 @@ export function AdminCustomerProvider(props: { children: JSX.Element }) {
     } catch {
       // storage unavailable (private mode / quota) — state just stays in-memory for this tab.
     }
+  });
+  // A merge (storefront or "รวมบัญชี") rewrote the stored list: show it.
+  onMount(() => {
+    const reload = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) setCustomers(assignCustomerNumbers((JSON.parse(raw) as Customer[]).map(normalizeCustomer)));
+      } catch {}
+    };
+    window.addEventListener(MEMBER_MERGED_EVENT, reload);
+    onCleanup(() => window.removeEventListener(MEMBER_MERGED_EVENT, reload));
   });
 
   const mutate = (fn: (list: Customer[]) => Customer[]) => {

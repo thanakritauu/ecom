@@ -1,6 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createSignal, onCleanup, Show } from "solid-js";
-import { PhoneTakenError, useAuth } from "~/lib/auth";
+import { PhoneTakenError, useAuth, type PhoneProof } from "~/lib/auth";
+import { AccountMergeStep, createMergeFlow } from "../shared/AccountMergeStep";
 import { pushToast } from "~/lib/toast";
 import { formatThaiPhone, isThaiMobile, thaiPhoneError, toStoredThaiPhone } from "~/lib/validators";
 import { Button } from "../shared/Button";
@@ -14,12 +15,14 @@ const RESEND_SECONDS = 60;
 /**
  * "เปลี่ยนเบอร์" on the profile. Charmiss Club points belong to the LINE account and the phone number,
  * so a new number is only saved after an OTP to it (prototype: any 6 digits), and never one that
- * another member already holds. Same card, phone field and OTP boxes as the Login popup.
+ * another member already holds without the member's OK: a number on another web account offers to
+ * merge the two ("พบบัญชีเดิมของคุณ"), same step as the Login popup's.
  */
 export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const auth = useAuth();
   const current = () => auth.user()?.phone ?? "";
-  const [step, setStep] = createSignal<"phone" | "otp">("phone");
+  const [step, setStep] = createSignal<"phone" | "otp" | "merge">("phone");
+
   const [phone, setPhone] = createSignal("");
   const [tried, setTried] = createSignal(false);
   const [otp, setOtp] = createSignal("");
@@ -57,6 +60,7 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
     setOtpTried(false);
     setFormError(undefined);
     setSaving(false);
+    mergeFlow.reset();
   };
   const close = () => {
     props.onOpenChange(false);
@@ -75,23 +79,38 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
     setTimeout(() => document.getElementById("change-phone-otp")?.focus(), 50);
   };
 
+  // Saves the number (joining / merging as `checkPhone` said) and says what happened.
+  const save = async (proof: PhoneProof) => {
+    const res = await auth.changePhone(toStoredThaiPhone(phone()), proof);
+    if (res.member === "merged") pushToast("รวมบัญชีเรียบร้อย", "success", `คะแนนรวม ${(auth.user()?.coinBalance ?? 0).toLocaleString("th-TH")} คะแนน`);
+    else pushToast(current() ? "เปลี่ยนเบอร์โทรศัพท์แล้ว" : "เพิ่มเบอร์โทรศัพท์แล้ว", "success", "คะแนน Charmiss Club อยู่กับเบอร์นี้");
+    close();
+  };
+  const mergeFlow = createMergeFlow({
+    phone: () => toStoredThaiPhone(phone()),
+    save,
+    failed: (err) => {
+      setFormError(err instanceof PhoneTakenError ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น" : "เปลี่ยนเบอร์ไม่สำเร็จ กรุณาลองอีกครั้ง");
+      mergeFlow.reset();
+      setStep("phone");
+    },
+  });
+
   const confirm = async () => {
     setOtpTried(true);
     if (otp().length < OTP_LENGTH) return document.getElementById("change-phone-otp")?.focus();
     setSaving(true);
-    try {
-      await auth.changePhone(toStoredThaiPhone(phone()));
-      pushToast("เปลี่ยนเบอร์โทรศัพท์แล้ว", "success", "คะแนน Charmiss Club ย้ายมาอยู่กับเบอร์ใหม่");
-      close();
-    } catch (err) {
-      setFormError(
-        err instanceof PhoneTakenError
-          ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น หรือติดต่อ Charmiss เพื่อรวมบัญชี"
-          : "เปลี่ยนเบอร์ไม่สำเร็จ กรุณาลองอีกครั้ง",
-      );
-      setStep("phone");
-      setSaving(false);
-    }
+    const outcome = await mergeFlow.start();
+    setSaving(false);
+    if (outcome === "open") setStep("merge");
+  };
+
+  const useOther = () => {
+    mergeFlow.reset();
+    setPhone("");
+    setTried(false);
+    setStep("phone");
+    setTimeout(() => document.getElementById("change-phone-number")?.focus(), 50);
   };
 
   return (
@@ -110,9 +129,13 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
               <CloseMark />
             </Dialog.CloseButton>
 
+            <Show when={step() === "merge" && mergeFlow.check()}>
+              <AccountMergeStep flow={mergeFlow} onUseOther={useOther} />
+            </Show>
             <Show
               when={step() === "otp"}
               fallback={
+                step() === "phone" && 
                 <>
                   <div class="mt-4 flex flex-col items-center gap-2 text-center">
                     <Dialog.Title as="h2" class="text-2xl font-semibold text-ink">

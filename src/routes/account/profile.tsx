@@ -2,7 +2,7 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { AccountShell, AccountPanel } from "~/components/account/AccountShell";
 import { TextField } from "~/components/shared/TextField";
 import { Button } from "~/components/shared/Button";
-import { useAuth } from "~/lib/auth";
+import { IdentityTakenError, useAuth } from "~/lib/auth";
 import { pushToast } from "~/lib/toast";
 import { EMAIL_PATTERN, focusFirstInvalid, formatThaiPhone } from "~/lib/validators";
 import { ChangePhoneDialog } from "~/components/account/ChangePhoneDialog";
@@ -10,6 +10,7 @@ import { birthDateBounds, birthDateError, needsParentalConsent, PARENTAL_CONSENT
 import { ThaiPhonePrefix } from "~/components/shared/PhoneField";
 import { CheckBadge } from "~/components/shared/icons";
 import lineIcon from "~/assets/icons/social-line.svg";
+import googleIcon from "~/assets/icons/social-google.svg";
 import type { User } from "~/lib/types";
 
 const GENDERS: { value: NonNullable<User["gender"]>; label: string }[] = [
@@ -165,23 +166,25 @@ function ProfileForm(props: { user: User }) {
 }
 
 /**
- * What the member's Charmiss Club points belong to: the phone number and the LINE account. Neither is
- * typed into the form: the phone changes only after an OTP to the new number (`ChangePhoneDialog`),
- * LINE is linked by signing in to LINE.
+ * What the member's Charmiss Club points belong to: the phone number, and the LINE / Google accounts that
+ * lead to it. None is typed into the form: the phone changes only after an OTP to the new number
+ * (`ChangePhoneDialog`, which also offers to merge an old account), LINE / Google are linked by signing in to them.
  */
 function MemberIdentity(props: { user: User }) {
   const auth = useAuth();
   const [changing, setChanging] = createSignal(false);
-  const [linking, setLinking] = createSignal(false);
-  const linkLine = async () => {
-    setLinking(true);
+  const [linking, setLinking] = createSignal<"line" | "google">();
+  const link = async (channel: "line" | "google") => {
+    const name = channel === "line" ? "LINE" : "Google";
+    setLinking(channel);
     try {
-      await auth.linkLine();
-      pushToast("เชื่อมบัญชี LINE แล้ว", "success");
-    } catch {
-      pushToast("เชื่อมบัญชี LINE ไม่สำเร็จ กรุณาลองอีกครั้ง", "error");
+      await (channel === "line" ? auth.linkLine() : auth.linkGoogle());
+      pushToast(`เชื่อมบัญชี ${name} แล้ว`, "success");
+    } catch (err) {
+      if (err instanceof IdentityTakenError) pushToast(`บัญชี ${name} นี้เชื่อมกับสมาชิกคนอื่นแล้ว`, "error", "ติดต่อ Charmiss ทาง LINE เพื่อให้ทีมงานช่วยรวมบัญชี");
+      else pushToast(`เชื่อมบัญชี ${name} ไม่สำเร็จ กรุณาลองอีกครั้ง`, "error");
     } finally {
-      setLinking(false);
+      setLinking(undefined);
     }
   };
   return (
@@ -190,7 +193,7 @@ function MemberIdentity(props: { user: User }) {
         <h3 id="member-identity-heading" class="text-base font-semibold text-ink">
           บัญชีสะสมคะแนน
         </h3>
-        <p class="text-sm leading-[1.75] text-ink-gray">คะแนน Charmiss Club ผูกกับเบอร์โทรศัพท์ และบัญชี LINE ของคุณ</p>
+        <p class="text-sm leading-[1.75] text-ink-gray">คะแนน Charmiss Club ผูกกับเบอร์โทรศัพท์ เชื่อม LINE และ Google ไว้ เพื่อเข้าสู่ระบบได้ทุกช่องทาง</p>
       </div>
 
       <div class="flex flex-col gap-1.5">
@@ -215,30 +218,48 @@ function MemberIdentity(props: { user: User }) {
         </Show>
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium text-ink">บัญชี LINE</span>
-        <div class="flex min-h-11 items-center gap-2 rounded-card border border-border bg-surface-card pl-4 pr-1.5">
-          <img src={lineIcon} alt="" class="size-5 shrink-0" />
-          <Show
-            when={props.user.lineUserId}
-            fallback={
-              <>
-                <span class="flex-1 text-base text-ink-placeholder">ยังไม่ได้เชื่อม</span>
-                <Button type="button" variant="outline" size="sm" class="shrink-0" loading={linking()} onClick={() => void linkLine()}>
-                  เชื่อมบัญชี LINE
-                </Button>
-              </>
-            }
-          >
-            <span class="flex flex-1 items-center gap-1 py-2 text-sm text-success">
-              <CheckBadge class="size-4 bg-success" />
-              เชื่อมแล้ว
-            </span>
-          </Show>
-        </div>
-      </div>
+      <LinkedChannel label="บัญชี LINE" icon={lineIcon} linked={!!props.user.lineUserId} busy={linking() === "line"} onLink={() => void link("line")} />
+      <LinkedChannel
+        label="บัญชี Google"
+        icon={googleIcon}
+        linked={!!props.user.googleEmail}
+        detail={props.user.googleEmail}
+        busy={linking() === "google"}
+        onLink={() => void link("google")}
+      />
 
       <ChangePhoneDialog open={changing()} onOpenChange={setChanging} />
     </section>
+  );
+}
+
+/** One "เชื่อมบัญชี" row (LINE / Google): linked with a tick, or a button that signs in to it. */
+function LinkedChannel(props: { label: string; icon: string; linked: boolean; detail?: string; busy: boolean; onLink: () => void }) {
+  return (
+    <div class="flex flex-col gap-1.5">
+      <span class="text-sm font-medium text-ink">{props.label}</span>
+      <div class="flex min-h-11 items-center gap-2 rounded-card border border-border bg-surface-card pl-4 pr-1.5">
+        <img src={props.icon} alt="" class="size-5 shrink-0" />
+        <Show
+          when={props.linked}
+          fallback={
+            <>
+              <span class="flex-1 text-base text-ink-placeholder">ยังไม่ได้เชื่อม</span>
+              <Button type="button" variant="outline" size="sm" class="shrink-0" loading={props.busy} onClick={() => props.onLink()}>
+                เชื่อม{props.label}
+              </Button>
+            </>
+          }
+        >
+          <Show when={props.detail}>
+            <span class="min-w-0 flex-1 truncate py-2 text-base text-ink">{props.detail}</span>
+          </Show>
+          <span class="flex shrink-0 items-center gap-1 py-2 pr-2.5 text-sm text-success" classList={{ "flex-1": !props.detail }}>
+            <CheckBadge class="size-4 bg-success" />
+            เชื่อมแล้ว
+          </span>
+        </Show>
+      </div>
+    </div>
   );
 }

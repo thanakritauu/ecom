@@ -23,12 +23,16 @@ export type CrmMember = {
   /** ISO `YYYY-MM-DD` — same format as `User["birthDate"]`. */
   birthDate?: string;
   gender?: "female" | "male" | "unspecified";
+  /** ISO date of the member's last purchase or point activity in the CRM. */
+  lastActiveAt: string;
 };
 
 const CRM_MEMBERS: CrmMember[] = [
-  { crmMemberId: "CRM-000071", name: "Nutcha S.", phone: "0891234567", email: "nutcha.s@example.com", coins: 3500 },
-  { crmMemberId: "CRM-000182", name: "กมลชนก ใจดี", phone: "0812345678", email: "kamolchanok@example.com", lineUserId: "U-line-kamolchanok", coins: 3500, birthDate: "1996-08-21", gender: "female" },
-  { crmMemberId: "CRM-000245", name: "พิมพ์ชนก ส.", phone: "0898765432", email: "pimchanok@example.com", coins: 1280 },
+  { crmMemberId: "CRM-000071", name: "Nutcha S.", phone: "0891234567", email: "nutcha.s@example.com", coins: 3500, lastActiveAt: "2026-09-10" },
+  { crmMemberId: "CRM-000182", name: "กมลชนก ใจดี", phone: "0812345678", email: "kamolchanok@example.com", lineUserId: "U-line-kamolchanok", coins: 3500, birthDate: "1996-08-21", gender: "female", lastActiveAt: "2026-08-02" },
+  { crmMemberId: "CRM-000245", name: "พิมพ์ชนก ส.", phone: "0898765432", email: "pimchanok@example.com", coins: 1280, lastActiveAt: "2026-05-18" },
+  // QA: many points and no activity for years, so taking it over asks for the birth date on record (12 เม.ย. 2531).
+  { crmMemberId: "CRM-000318", name: "สมศรี มีสุข", phone: "0865554444", email: "somsri.m@example.com", coins: 12400, birthDate: "1988-04-12", gender: "female", lastActiveAt: "2022-11-03" },
 ];
 
 /** The profile our mock "Continue with LINE" returns — linked to a CRM member, so LINE demonstrates the carry-over. */
@@ -55,6 +59,21 @@ export async function lookupCrmMember(identity: SignInIdentity): Promise<CrmMemb
 export function crmMemberByPhone(phone: string): CrmMember | undefined {
   const d = digits(phone);
   return d ? CRM_MEMBERS.find((m) => digits(m.phone) === d) : undefined;
+}
+
+/** The CRM member with this id. */
+export function crmMemberById(crmMemberId: string): CrmMember | undefined {
+  return CRM_MEMBERS.find((m) => m.crmMemberId === crmMemberId);
+}
+
+/** At or above this many points, taking over a dormant CRM member asks for one more proof. */
+export const HIGH_POINTS = 5000;
+/** No CRM activity for this long counts as dormant (the number may have changed hands since). */
+export const DORMANT_DAYS = 365;
+/** A CRM member whose points are worth an extra check before anyone takes them over by phone OTP alone. */
+export function needsExtraCheck(member: CrmMember, now = new Date()): boolean {
+  const idleDays = (now.getTime() - new Date(member.lastActiveAt).getTime()) / 86_400_000;
+  return member.coins >= HIGH_POINTS && idleDays >= DORMANT_DAYS;
 }
 
 /** The CRM member linked to this LINE account. */

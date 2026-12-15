@@ -2,6 +2,7 @@ import { Dialog } from "@kobalte/core/dialog";
 import { createEffect, createSignal, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
 import { PhoneTakenError, useAuth, type ProfileExtraField, type SignInResult } from "~/lib/auth";
+import { AccountMergeStep, createMergeFlow } from "./AccountMergeStep";
 import type { User } from "~/lib/types";
 import { MOCK_GOOGLE_PROFILE, MOCK_LINE_PROFILE, type SignInIdentity } from "~/lib/crm";
 import { ChevronIcon } from "./ChevronIcon";
@@ -45,7 +46,7 @@ import { birthDateError, birthYearOptions, needsParentalConsent, PARENTAL_CONSEN
  * `?redirect=` mechanism, which only existed because Login used to be a
  * full page navigation.
  */
-type Step = "start" | "verify-phone" | "otp" | "checking" | "more-info" | "welcome-back";
+type Step = "start" | "verify-phone" | "otp" | "checking" | "merge" | "more-info" | "welcome-back";
 type Channel = "phone" | "email";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -116,6 +117,7 @@ export function AuthModal() {
     setOtpTried(false);
     setFormError(undefined);
     setResult(undefined);
+    mergeFlow.reset();
     setBirthDay("");
     setBirthMonth("");
     setBirthYear("");
@@ -149,6 +151,13 @@ export function AuthModal() {
     setStep("checking");
     try {
       const res = await auth.login(identity);
+      if (res.needsCrmCheck) {
+        // This number's old account needs one more proof before its points come over: same step as linking a phone.
+        setResult(res);
+        setOtpFor("verify");
+        void verifyPhone();
+        return;
+      }
       if (res.needsPhone) {
         // LINE / Google without a phone yet: points belong to the LINE account and the phone, so verify it first.
         setResult(res);
@@ -165,21 +174,30 @@ export function AuthModal() {
     }
   };
 
-  // LINE / Google: the phone just verified by OTP. A Charmiss Club member's number brings their points over.
+  // LINE / Google: the phone just verified by OTP. A Charmiss Club member's number brings their points over;
+  // another account's number asks to merge (or for one more proof) first.
+  const mergeFlow = createMergeFlow({
+    phone: () => contactValue(),
+    save: async (proof) => continueAfter(await auth.linkPhone(contactValue(), proof)),
+    failed: (err) => {
+      setFormError(err instanceof PhoneTakenError ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น" : "ไม่สามารถดำเนินการได้ กรุณาลองอีกครั้ง");
+      setOtp("");
+      mergeFlow.reset();
+      setStep("verify-phone");
+    },
+  });
   const verifyPhone = async () => {
     setFormError(undefined);
     setStep("checking");
-    try {
-      continueAfter(await auth.linkPhone(contactValue()));
-    } catch (err) {
-      setFormError(
-        err instanceof PhoneTakenError
-          ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น หรือติดต่อ Charmiss เพื่อรวมบัญชี"
-          : "ไม่สามารถดำเนินการได้ กรุณาลองอีกครั้ง",
-      );
-      setOtp("");
-      setStep("verify-phone");
-    }
+    if ((await mergeFlow.start()) === "open") setStep("merge");
+  };
+  const useOtherPhone = () => {
+    mergeFlow.reset();
+    setContact("");
+    setContactTried(false);
+    setOtp("");
+    setStep("verify-phone");
+    setTimeout(() => document.getElementById("auth-modal-contact")?.focus(), 50);
   };
 
   const submitOtp = () => (otpFor() === "verify" ? void verifyPhone() : void signIn({ method: channel(), value: contactValue() }));
@@ -200,11 +218,11 @@ export function AuthModal() {
     auth.logout();
     close();
   };
-  const verifying = () => step() === "verify-phone" || (step() === "otp" && otpFor() === "verify");
+  const verifying = () => step() === "verify-phone" || step() === "merge" || (step() === "otp" && otpFor() === "verify");
 
   // After sign-in (and the "ข้อมูลเพิ่มเติม" step, if any): a CRM member sees the coins carried over; a new member is done.
   const finishSignIn = () => {
-    if (result()?.member === "crm") {
+    if (result()?.member === "crm" || result()?.member === "merged") {
       setStep("welcome-back");
     } else {
       pushToast("สมัครสมาชิกสำเร็จ", "success", "ยินดีต้อนรับสู่ Charmiss Club");
@@ -407,7 +425,7 @@ export function AuthModal() {
                     ยืนยันเบอร์โทรศัพท์
                   </Dialog.Title>
                   <p class="text-base text-ink-gray">
-                    <Phrases text="คะแนน Charmiss Club ผูกกับบัญชี LINE และเบอร์โทรศัพท์ ยืนยันเบอร์ของคุณเพื่อสะสมคะแนน" />
+                    <Phrases text="คะแนน Charmiss Club ผูกกับเบอร์โทรศัพท์ ยืนยันเบอร์ของคุณ เพื่อสะสมคะแนน และเข้าสู่ระบบได้ทุกช่องทาง" />
                   </p>
                 </div>
 
@@ -441,7 +459,13 @@ export function AuthModal() {
                 <p class="flex items-center gap-1.5 rounded-lg bg-surface-pink px-4 py-2 text-xs text-ink">
                   <InfoIcon />
                   <span>
-                    <Phrases text="เคยเป็นสมาชิก Charmiss Club ใช้เบอร์เดิม ระบบจะนำคะแนนเดิมมารวมให้อัตโนมัติ" />
+                    <Phrases
+                      text={
+                        result()?.crmHint
+                          ? "อีเมลนี้ตรงกับสมาชิก Charmiss Club ยืนยันเบอร์ที่ใช้สมัครสมาชิกไว้ เพื่อรับคะแนนเดิม"
+                          : "เคยเป็นสมาชิก Charmiss Club ใช้เบอร์เดิม ระบบจะนำคะแนนเดิมมารวมให้อัตโนมัติ"
+                      }
+                    />
                   </span>
                 </p>
 
@@ -499,6 +523,11 @@ export function AuthModal() {
                     </button>
                   </Show>
                 </p>
+              </Match>
+
+              {/* 2b — the verified number belongs to another account */}
+              <Match when={step() === "merge" && mergeFlow.check()}>
+                <AccountMergeStep flow={mergeFlow} onUseOther={useOtherPhone} />
               </Match>
 
               {/* 3 — checking the Charmiss Club CRM */}
@@ -600,7 +629,7 @@ export function AuthModal() {
                     <img src={coinMark} alt="" class="size-20" />
                     <div class="flex flex-col gap-1">
                       <Dialog.Title as="h1" class="text-2xl font-semibold text-ink">
-                        ยินดีต้อนรับกลับสู่ Charmiss Club
+                        {res().member === "merged" ? "รวมบัญชีเรียบร้อย" : "ยินดีต้อนรับกลับสู่ Charmiss Club"}
                       </Dialog.Title>
                       <p class="text-base text-ink-gray">คุณ{res().name}</p>
                     </div>
@@ -608,7 +637,13 @@ export function AuthModal() {
                       <p class="text-sm text-ink-gray">คะแนนจากบัญชีเดิมของคุณ</p>
                       <p class="text-3xl font-bold text-brand-pink">+{res().coinsTransferred.toLocaleString("th-TH")} คะแนน</p>
                       <p class="mt-1 text-sm text-ink">
-                        <Phrases text="เรานำคะแนน Charmiss Club เดิมมารวมไว้ในบัญชีเว็บไซต์ ให้เรียบร้อยแล้ว" />
+                        <Phrases
+                          text={
+                            res().member === "merged"
+                              ? "คะแนน และประวัติคำสั่งซื้อจากบัญชีเดิม รวมอยู่ในบัญชีนี้แล้ว"
+                              : "เรานำคะแนน Charmiss Club เดิมมารวมไว้ในบัญชีเว็บไซต์ ให้เรียบร้อยแล้ว"
+                          }
+                        />
                       </p>
                     </div>
                     <div class="flex w-full flex-col gap-2">

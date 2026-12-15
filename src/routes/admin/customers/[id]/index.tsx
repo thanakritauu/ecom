@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { Breadcrumb } from "~/components/shared/Breadcrumb";
 import { PageHeader } from "~/components/shared/PageHeader";
@@ -36,6 +36,10 @@ import {
   type CustomerCoinEntry,
 } from "~/lib/customerResolvers";
 import { pushToast } from "~/lib/toast";
+import { CustomerMergeDialog } from "~/components/admin/customers/CustomerMergeDialog";
+import { readMergeLog, type MemberMergeLog } from "~/lib/memberRegistry";
+import { MEMBER_MERGED_EVENT } from "~/lib/memberAccountStore";
+import { todayThaiLabel } from "~/lib/crm";
 
 /**
  * Customer Detail — the storefront member as staff need to see them: purchase
@@ -74,6 +78,17 @@ export default function AdminCustomerDetailPage() {
     const rank = (a: { isDefault?: boolean; kind?: string }) => (a.isDefault ? 0 : a.kind === "billing" ? 2 : 1);
     return [...(customer()?.addresses ?? [])].sort((a, b) => rank(a) - rank(b));
   });
+
+  const [merging, setMerging] = createSignal(false);
+  // "ประวัติการรวมบัญชี": read after mount (storage), and again after any merge.
+  const [mergeLog, setMergeLog] = createSignal<MemberMergeLog[]>([]);
+  onMount(() => {
+    const load = () => setMergeLog(readMergeLog());
+    load();
+    window.addEventListener(MEMBER_MERGED_EVENT, load);
+    onCleanup(() => window.removeEventListener(MEMBER_MERGED_EVENT, load));
+  });
+  const merges = () => mergeLog().filter((m) => m.kept.id === params.id);
 
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [blockedDelete, setBlockedDelete] = createSignal(false);
@@ -157,6 +172,7 @@ export default function AdminCustomerDetailPage() {
                   customer={current()}
                   hideView
                   onDelete={requestDelete}
+                  onMerge={() => setMerging(true)}
                   triggerClass="flex size-11 items-center justify-center rounded-pill border border-border text-ink-gray hover:bg-surface-pink"
                 />
               </div>
@@ -361,8 +377,21 @@ export default function AdminCustomerDetailPage() {
                   <Row label="แก้ไขล่าสุด" value={current().updatedAt || "-"} />
                 </dl>
               </Section>
+
+              <Section title="ประวัติการรวมบัญชี">
+                <Show when={merges().length > 0} fallback={<p class="text-sm text-ink-gray">ยังไม่เคยรวมบัญชี</p>}>
+                  <ul class="flex flex-col divide-y divide-border">
+                    <For each={merges()}>{(m) => <MergeLogItem entry={m} />}</For>
+                  </ul>
+                </Show>
+                <Button variant="outline" size="sm" class="self-start" onClick={() => setMerging(true)}>
+                  รวมบัญชี
+                </Button>
+              </Section>
             </div>
           </div>
+
+          <CustomerMergeDialog open={merging()} onOpenChange={setMerging} keep={current()} customers={store.customers()} orders={orderStore.orders()} />
 
           <QuickViewDrawer
             open={quickViewOrder() !== undefined}
@@ -428,5 +457,35 @@ function SummaryStat(props: { label: string; value: string }) {
       <p class="text-xs text-ink-placeholder">{props.label}</p>
       <p class="mt-1 text-xl font-bold text-ink">{props.value}</p>
     </div>
+  );
+}
+
+/** One "ประวัติการรวมบัญชี" entry: when, who and how, which account came in, what moved. */
+function MergeLogItem(props: { entry: MemberMergeLog }) {
+  const m = () => props.entry;
+  const at = () => {
+    const d = new Date(m().at);
+    return `${todayThaiLabel(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} น.`;
+  };
+  const dropped = () => [m().dropped.code, m().dropped.phone, m().dropped.crmMemberId].filter(Boolean).join(" ");
+  return (
+    <li class="flex flex-col gap-1.5 py-3 text-sm">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <StatusBadge tone={m().by === "admin" ? "info" : "success"}>{m().by === "admin" ? "แอดมินรวม" : "ลูกค้ารวมเอง"}</StatusBadge>
+        <span class="text-xs text-ink-gray">{at()}</span>
+      </div>
+      <p class="text-ink">
+        รวม <span class="font-medium">{m().dropped.name || "-"}</span> เข้ามา
+      </p>
+      <Show when={dropped()}>
+        <p class="text-xs text-ink-gray">{dropped()}</p>
+      </Show>
+      <p class="text-xs text-ink-gray">
+        {m().how} คะแนนเข้ามา {m().dropped.points.toLocaleString("th-TH")} คงเหลือ {m().pointsAfter.toLocaleString("th-TH")} คำสั่งซื้อย้ายมา {m().ordersMoved.toLocaleString("th-TH")} รายการ
+      </p>
+      <Show when={m().reason}>
+        <p class="text-xs leading-[1.75] text-ink">เหตุผล: {m().reason}</p>
+      </Show>
+    </li>
   );
 }

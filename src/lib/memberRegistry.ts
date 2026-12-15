@@ -1,6 +1,8 @@
 import { isServer } from "solid-js/web";
 import { assignCustomerNumbers, buildMockCustomers, getCustomerCode, nextCustomerNo, normalizeCustomer, type Customer, type SignupMethod } from "./adminCustomers";
-import { todayThaiLabel, type CrmMember, type SignInIdentity } from "./crm";
+import { crmMemberById, todayThaiLabel, type CrmMember, type SignInIdentity } from "./crm";
+import { accountKeyOfMember, announceMemberMerged, moveAccount, readCoins } from "./memberAccountStore";
+import { reassignStoredOrders } from "./adminOrderStore";
 
 /**
  * Storefront → Admin bridge for the prototype (no backend): a website sign-in
@@ -85,7 +87,7 @@ export function findMemberCustomerCode(member: { crmMemberId?: string; phone: st
  * Who already holds this phone number on the website (Admin's Customer records), if anyone.
  * Charmiss Club points belong to the phone number, so one number can't be on two members.
  */
-export function findCustomerByPhone(phone: string): Pick<Customer, "id" | "crmMemberId" | "email"> | undefined {
+export function findCustomerByPhone(phone: string): Customer | undefined {
   if (isServer) return undefined;
   const d = digits(phone);
   return d ? readCustomers().find((c) => digits(c.phone) === d) : undefined;
@@ -129,4 +131,139 @@ export function recordMemberProfile(member: { crmMemberId?: string; phone: strin
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list.map((c) => (c.id === existing.id ? record : c))));
   } catch {}
+}
+
+/** The member's Customer record, matched the same way as sign-in (CRM id, then phone, then email). */
+export function findMemberRecord(member: { crmMemberId?: string; phone: string; email: string }): Customer | undefined {
+  if (isServer) return undefined;
+  const phone = digits(member.phone);
+  const email = member.email.trim().toLowerCase();
+  return readCustomers().find(
+    (c) => (member.crmMemberId && c.crmMemberId === member.crmMemberId) || (phone && digits(c.phone) === phone) || (email && c.email.trim().toLowerCase() === email),
+  );
+}
+
+/** One account merge, for Admin's "ประวัติการรวมบัญชี" (who, when, how it was proven, what moved). */
+export type MemberMergeLog = {
+  id: string;
+  /** ISO time. */
+  at: string;
+  by: "customer" | "admin";
+  /** How the member proved both accounts are theirs, or that staff did it. */
+  how: string;
+  /** Staff's note (Admin merges). */
+  reason?: string;
+  kept: { id: string; code?: string; name: string; phone: string; points: number };
+  dropped: { id?: string; code?: string; name: string; phone: string; email?: string; crmMemberId?: string; points: number };
+  pointsAfter: number;
+  ordersMoved: number;
+};
+const MERGE_LOG_KEY = "charmiss:admin:customer-merges";
+
+export function readMergeLog(): MemberMergeLog[] {
+  if (isServer) return [];
+  try {
+    return JSON.parse(localStorage.getItem(MERGE_LOG_KEY) ?? "[]") as MemberMergeLog[];
+  } catch {
+    return [];
+  }
+}
+function appendMergeLog(entry: MemberMergeLog) {
+  try {
+    localStorage.setItem(MERGE_LOG_KEY, JSON.stringify([entry, ...readMergeLog()]));
+  } catch {}
+}
+
+const fullName = (c: Pick<Customer, "firstName" | "lastName">) => `${c.firstName} ${c.lastName}`.trim();
+const uniqueBy = <T,>(items: T[], key: (item: T) => string) => items.filter((item, i) => items.findIndex((other) => key(other) === key(item)) === i);
+
+/**
+ * Two accounts became one (the member proved they own both, or staff merged them): `dropId`'s record
+ * goes and `keepId`'s takes the patch plus what the other had (addresses, wishlist, saved cards, email,
+ * birth date). The dropped customer's orders move to the kept one. `log` writes the "ประวัติการรวมบัญชี" entry.
+ */
+export function mergeMemberRecords(
+  keepId: string,
+  dropId: string | undefined,
+  patch: Partial<Customer>,
+  log?: Pick<MemberMergeLog, "by" | "how" | "reason"> & { droppedFallback?: MemberMergeLog["dropped"]; keptPointsBefore: number },
+): { ordersMoved: number } {
+  if (isServer) return { ordersMoved: 0 };
+  const list = readCustomers();
+  const keep = list.find((c) => c.id === keepId);
+  if (!keep) return { ordersMoved: 0 };
+  const drop = dropId && dropId !== keepId ? list.find((c) => c.id === dropId) : undefined;
+  const merged: Customer = {
+    ...keep,
+    ...(drop && {
+      email: keep.email || drop.email,
+      birthDate: keep.birthDate ?? drop.birthDate,
+      gender: keep.gender ?? drop.gender,
+      crmMemberId: keep.crmMemberId ?? drop.crmMemberId,
+      addresses: uniqueBy([...keep.addresses, ...drop.addresses.map((a) => ({ ...a, isDefault: false }))], (a) => `${a.addressLine}|${a.postalCode}`),
+      wishlistProductIds: [...new Set([...keep.wishlistProductIds, ...drop.wishlistProductIds])],
+      savedCards: uniqueBy([...keep.savedCards, ...drop.savedCards], (c) => JSON.stringify({ ...c, id: undefined, isDefault: undefined })),
+    }),
+    ...patch,
+    ...(patch.phone !== undefined && { phone: formatPhone(patch.phone) }),
+    updatedAt: todayThaiLabel(),
+  };
+  const ordersMoved = drop ? reassignStoredOrders(drop.id, keep.id) : 0;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.filter((c) => c.id !== drop?.id).map((c) => (c.id === keep.id ? merged : c))));
+  } catch {}
+  if (log) {
+    appendMergeLog({
+      id: `merge-${Date.now()}`,
+      at: new Date().toISOString(),
+      by: log.by,
+      how: log.how,
+      reason: log.reason,
+      kept: { id: keep.id, code: codeOf(keep), name: fullName(merged), phone: merged.phone, points: log.keptPointsBefore },
+      dropped: drop
+        ? { id: drop.id, code: codeOf(drop), name: fullName(drop), phone: drop.phone, email: drop.email, crmMemberId: drop.crmMemberId, points: (merged.loyaltyPoints ?? 0) - log.keptPointsBefore }
+        : (log.droppedFallback ?? { name: "", phone: "", points: 0 }),
+      pointsAfter: merged.loyaltyPoints ?? 0,
+      ordersMoved,
+    });
+  }
+  announceMemberMerged();
+  return { ordersMoved };
+}
+
+const codeOf = (c: Customer) => {
+  const code = getCustomerCode(c);
+  return code === "-" ? undefined : code;
+};
+
+/** A customer's points as the storefront shows them: the merged balance if any, else the record's, else the CRM carry-over. */
+export function memberPoints(c: Customer): number {
+  const key = accountKeyOfMember(c);
+  return (key ? readCoins()[key] : undefined) ?? c.loyaltyPoints ?? (c.crmMemberId ? crmMemberById(c.crmMemberId)?.coins : undefined) ?? 0;
+}
+
+/**
+ * Admin's "รวมบัญชี": staff merge two customers the member couldn't merge themselves (two CRM members,
+ * two LINE accounts, a dormant high-points account). `keepId` stays with its phone; `dropId`'s points,
+ * orders, addresses, coupons and sign-in links move to it, and its phone / CRM id now lead to `keepId`.
+ */
+export function adminMergeCustomers(keepId: string, dropId: string, reason: string): { ordersMoved: number; points: number } {
+  const list = readCustomers();
+  const keep = list.find((c) => c.id === keepId);
+  const drop = list.find((c) => c.id === dropId);
+  const keepKey = keep && accountKeyOfMember(keep);
+  if (!keep || !drop || !keepKey || keepId === dropId) throw new Error("merge-invalid");
+  const keptPoints = memberPoints(keep);
+  const points = keptPoints + memberPoints(drop);
+  moveAccount({ key: accountKeyOfMember(drop), phone: drop.phone }, { key: keepKey, phone: keep.phone }, points);
+  const { ordersMoved } = mergeMemberRecords(keepId, dropId, { loyaltyPoints: points }, { by: "admin", how: "แอดมินรวมบัญชี", reason, keptPointsBefore: keptPoints });
+  return { ordersMoved, points };
+}
+
+/** The Customer record of a storefront account key (CRM member id, or `phone:<digits>`). */
+export function findCustomerByAccountKey(key: string): Customer | undefined {
+  if (isServer) return undefined;
+  const list = readCustomers();
+  if (key.startsWith("phone:")) return list.find((c) => digits(c.phone) === key.slice("phone:".length));
+  return list.find((c) => c.crmMemberId === key);
 }

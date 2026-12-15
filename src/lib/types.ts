@@ -123,6 +123,10 @@ export type User = {
   memberCode?: string;
   /** The LINE account this member is linked to. Charmiss Club points belong to the LINE account and the phone number. */
   lineUserId?: string;
+  /** Which member account this is across sign-ins (CRM member id, else `phone:<digits>`). Set while signed in. */
+  accountKey?: string;
+  /** The Google account linked to this member (its email), if they signed in with or linked Google. */
+  googleEmail?: string;
 };
 
 /**

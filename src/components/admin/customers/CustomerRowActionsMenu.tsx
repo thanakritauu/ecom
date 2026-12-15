@@ -13,6 +13,8 @@ import { MoreIcon } from "~/components/admin/icons";
 export function CustomerRowActionsMenu(props: {
   customer: Customer;
   onDelete: () => void;
+  /** Customer Detail only: opens "รวมบัญชี". */
+  onMerge?: () => void;
   hideView?: boolean;
   triggerClass?: string;
 }) {
@@ -43,6 +45,14 @@ export function CustomerRowActionsMenu(props: {
           >
             แก้ไขลูกค้า
           </DropdownMenu.Item>
+          <Show when={props.onMerge}>
+            <DropdownMenu.Item
+              onSelect={() => props.onMerge?.()}
+              class="flex min-h-11 cursor-pointer items-center rounded-card px-3 text-sm text-ink outline-none transition-colors duration-150 hover:bg-surface-pink data-[highlighted]:bg-surface-pink"
+            >
+              รวมบัญชี
+            </DropdownMenu.Item>
+          </Show>
           <DropdownMenu.Separator class="my-1 h-px bg-border" />
           <DropdownMenu.Item
             onSelect={props.onDelete}

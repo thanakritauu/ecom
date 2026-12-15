@@ -1,4 +1,5 @@
-import { createContext, createSignal, onMount, useContext, type JSX } from "solid-js";
+import { createContext, createSignal, onCleanup, onMount, useContext, type JSX } from "solid-js";
+import { MEMBER_MERGED_EVENT } from "./memberAccountStore";
 import { isServer } from "solid-js/web";
 import type { TrackingEvent } from "./types";
 import {
@@ -40,6 +41,18 @@ function persist(orders: AdminOrder[]) {
   } catch {
     // storage can be unavailable (private mode / quota) — state just stays in-memory for this tab.
   }
+}
+
+/**
+ * Two customers merged (storefront or Admin's "รวมบัญชี"): their orders now belong to the kept customer.
+ * Each order's `customer` snapshot stays as it was placed (Order = Historical Snapshot). Returns how many moved.
+ */
+export function reassignStoredOrders(fromCustomerId: string, toCustomerId: string): number {
+  if (isServer || fromCustomerId === toCustomerId) return 0;
+  const orders = readPersisted() ?? MOCK_ORDERS;
+  const moved = orders.filter((o) => o.customerId === fromCustomerId).length;
+  if (moved) persist(orders.map((o) => (o.customerId === fromCustomerId ? { ...o, customerId: toCustomerId } : o)));
+  return moved;
 }
 
 function readPersisted(): AdminOrder[] | null {
@@ -106,8 +119,13 @@ export function AdminOrderProvider(props: { children: JSX.Element }) {
   const [orders, setOrders] = createSignal<AdminOrder[]>(MOCK_ORDERS);
 
   onMount(() => {
-    const persisted = readPersisted();
-    if (persisted) setOrders(persisted);
+    const reload = () => {
+      const persisted = readPersisted();
+      if (persisted) setOrders(persisted);
+    };
+    reload();
+    window.addEventListener(MEMBER_MERGED_EVENT, reload);
+    onCleanup(() => window.removeEventListener(MEMBER_MERGED_EVENT, reload));
   });
 
   const getById = (id: string) => orders().find((o) => o.id === id);
