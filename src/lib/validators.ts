@@ -13,7 +13,7 @@ export const THAI_PHONE_ERROR = `กรุณากรอกเบอร์ม�
 export const THAI_PHONE_PREFIX_ERROR = `เบอร์มือถือต้องขึ้นต้นด้วย 6, 8 หรือ 9 เช่น ${EXAMPLE}`;
 
 /** Digits after the country code: "+66"/"66" in front of a longer number and leading 0s are dropped. */
-function splitThaiPhone(raw: string): { digits: string; dropped: number } {
+export function splitThaiPhone(raw: string): { digits: string; dropped: number } {
   const all = raw.replace(/\D/g, "");
   let d = all;
   // A national number never starts with 66 once its 0 is gone AND runs past 9 digits, so that is the country code.

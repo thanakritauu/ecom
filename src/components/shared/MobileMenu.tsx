@@ -1,4 +1,5 @@
 import { Dialog } from "@kobalte/core/dialog";
+import { signInLabel } from "~/lib/signInLabel";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { createSignal, For, Show } from "solid-js";
 import { A } from "@solidjs/router";
@@ -81,7 +82,7 @@ function MobileAccountRow(props: { onNavigate: () => void }) {
         class="flex min-h-[44px] items-center gap-2 rounded-pill bg-surface-pink pl-2.5 pr-3 text-left font-medium text-ink"
       >
         <img src={coinMark} alt="" class="size-6 shrink-0" />
-        <span class="min-w-0 truncate">{auth.user()?.name}</span>
+        <span class="min-w-0 truncate">{auth.user() ? signInLabel(auth.user()!) : ""}</span>
         <span aria-hidden="true" class="text-ink-placeholder">|</span>
         <span class="shrink-0 whitespace-nowrap">{(auth.user()?.coinBalance ?? 0).toLocaleString("th-TH")} คะแนน</span>
         <ChevronIcon class={`ml-auto size-5 text-ink-gray transition-transform duration-150 ${expanded() ? "rotate-180" : ""}`} />

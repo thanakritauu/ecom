@@ -1,10 +1,11 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createEffect, createSignal, For, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
-import { PhoneTakenError, useAuth, type ProfileExtraField, type SignInResult } from "~/lib/auth";
-import { AccountMergeStep, createMergeFlow } from "./AccountMergeStep";
+import { useAuth, type ProfileExtraField, type SignInResult } from "~/lib/auth";
 import type { User } from "~/lib/types";
-import { MOCK_GOOGLE_PROFILE, MOCK_LINE_PROFILE, type SignInIdentity } from "~/lib/crm";
+import type { SignInIdentity } from "~/lib/crm";
+import { Portal } from "solid-js/web";
+import { GoogleLoginMock, LineLoginMock } from "./ProviderLoginMock";
 import { ChevronIcon } from "./ChevronIcon";
 import { pushToast } from "~/lib/toast";
 import { formatThaiPhone, isThaiMobile, thaiPhoneError, toStoredThaiPhone } from "~/lib/validators";
@@ -46,7 +47,7 @@ import { birthDateError, birthYearOptions, needsParentalConsent, PARENTAL_CONSEN
  * `?redirect=` mechanism, which only existed because Login used to be a
  * full page navigation.
  */
-type Step = "start" | "verify-phone" | "otp" | "checking" | "merge" | "more-info" | "welcome-back";
+type Step = "start" | "otp" | "checking" | "more-info" | "welcome-back";
 type Channel = "phone" | "email";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -66,8 +67,6 @@ export function AuthModal() {
   // Phone only for now (email sign-in is kept in the flow but not offered).
   const channel = (): Channel => "phone";
   const [contact, setContact] = createSignal("");
-  // The OTP step serves two things: signing in with a phone, or verifying the phone after LINE / Google.
-  const [otpFor, setOtpFor] = createSignal<"signin" | "verify">("signin");
   // Errors show once the button was pressed, then follow the input live (and clear when fixed).
   const [contactTried, setContactTried] = createSignal(false);
   const [otp, setOtp] = createSignal("");
@@ -110,14 +109,12 @@ export function AuthModal() {
   const reset = () => {
     clearInterval(resendTimer);
     setStep("start");
-    setOtpFor("signin");
     setContact("");
     setContactTried(false);
     setOtp("");
     setOtpTried(false);
     setFormError(undefined);
     setResult(undefined);
-    mergeFlow.reset();
     setBirthDay("");
     setBirthMonth("");
     setBirthYear("");
@@ -150,59 +147,16 @@ export function AuthModal() {
     setFormError(undefined);
     setStep("checking");
     try {
-      const res = await auth.login(identity);
-      if (res.needsCrmCheck) {
-        // This number's old account needs one more proof before its points come over: same step as linking a phone.
-        setResult(res);
-        setOtpFor("verify");
-        void verifyPhone();
-        return;
-      }
-      if (res.needsPhone) {
-        // LINE / Google without a phone yet: points belong to the LINE account and the phone, so verify it first.
-        setResult(res);
-        setContact("");
-        setContactTried(false);
-        setStep("verify-phone");
-        setTimeout(() => document.getElementById("auth-modal-contact")?.focus(), 50);
-        return;
-      }
-      continueAfter(res);
+      continueAfter(await auth.login(identity));
     } catch {
       setFormError("ไม่สามารถดำเนินการได้ กรุณาลองอีกครั้ง");
       setStep("start");
     }
   };
 
-  // LINE / Google: the phone just verified by OTP. A Charmiss Club member's number brings their points over;
-  // another account's number asks to merge (or for one more proof) first.
-  const mergeFlow = createMergeFlow({
-    phone: () => contactValue(),
-    save: async (proof) => continueAfter(await auth.linkPhone(contactValue(), proof)),
-    failed: (err) => {
-      setFormError(err instanceof PhoneTakenError ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น" : "ไม่สามารถดำเนินการได้ กรุณาลองอีกครั้ง");
-      setOtp("");
-      mergeFlow.reset();
-      setStep("verify-phone");
-    },
-  });
-  const verifyPhone = async () => {
-    setFormError(undefined);
-    setStep("checking");
-    if ((await mergeFlow.start()) === "open") setStep("merge");
-  };
-  const useOtherPhone = () => {
-    mergeFlow.reset();
-    setContact("");
-    setContactTried(false);
-    setOtp("");
-    setStep("verify-phone");
-    setTimeout(() => document.getElementById("auth-modal-contact")?.focus(), 50);
-  };
+  const submitOtp = () => void signIn({ method: channel(), value: contactValue() });
 
-  const submitOtp = () => (otpFor() === "verify" ? void verifyPhone() : void signIn({ method: channel(), value: contactValue() }));
-
-  // Signed in (and phone verified): ask what the profile is missing, else finish.
+  // Signed in: ask what the profile is missing, else finish.
   const continueAfter = (res: SignInResult) => {
     setResult(res);
     if (res.missingProfile.length > 0) {
@@ -213,21 +167,14 @@ export function AuthModal() {
     }
   };
 
-  // Leaving the phone step signs the LINE / Google sign-in back out: no member without a phone.
-  const cancelVerify = () => {
-    auth.logout();
-    close();
-  };
-  const verifying = () => step() === "verify-phone" || step() === "merge" || (step() === "otp" && otpFor() === "verify");
-
-  // After sign-in (and the "ข้อมูลเพิ่มเติม" step, if any): a CRM member sees the coins carried over; a new member is done.
+  // After sign-in (and the "ข้อมูลเพิ่มเติม" step, if any): a CRM member's first time on the website shows the points
+  // carried over (once only); a new member gets the sign-up toast; anyone who has signed in here before just signs in.
   const finishSignIn = () => {
-    if (result()?.member === "crm" || result()?.member === "merged") {
-      setStep("welcome-back");
-    } else {
-      pushToast("สมัครสมาชิกสำเร็จ", "success", "ยินดีต้อนรับสู่ Charmiss Club");
-      close();
-    }
+    const member = result()?.member;
+    if (member === "crm" || member === "merged") return setStep("welcome-back");
+    if (member === "new") pushToast("สมัครสมาชิกสำเร็จ", "success", "ยินดีต้อนรับสู่ Charmiss Club");
+    else pushToast("เข้าสู่ระบบสำเร็จ");
+    close();
   };
 
   const asks = (field: ProfileExtraField) => !!result()?.missingProfile.includes(field);
@@ -279,14 +226,42 @@ export function AuthModal() {
     if (digits.length === OTP_LENGTH) submitOtp();
   };
 
+  // LINE / Google: their own sign-in page first (mocked, full screen, over the site). The popup steps aside
+  // while it shows and comes back to finish: "อนุญาต" / an account signs in, "ยกเลิก" returns to the choices.
+  const [provider, setProvider] = createSignal<"line" | "google">();
+  const openProvider = (p: "line" | "google") => {
+    auth.closeAuthModal();
+    setProvider(p);
+    window.scrollTo(0, 0);
+  };
+  const leaveProvider = (identity?: SignInIdentity) => {
+    setProvider(undefined);
+    auth.openAuthModal();
+    if (identity) void signIn(identity);
+  };
+
   return (
+    <>
+    <Show when={provider()}>
+      {(p) => (
+        <Portal>
+          <div role="dialog" aria-modal="true" aria-label={p() === "line" ? "LINE Login" : "Google"} class="fixed inset-0 z-[60] overflow-y-auto">
+            <Show
+              when={p() === "line"}
+              fallback={<GoogleLoginMock onPick={(a) => leaveProvider({ method: "google", value: a.email, name: a.name })} onCancel={() => leaveProvider()} />}
+            >
+              <LineLoginMock purpose="signin" onAllow={(a) => leaveProvider({ method: "line", value: a.lineUserId, name: a.name })} onCancel={() => leaveProvider()} />
+            </Show>
+          </div>
+        </Portal>
+      )}
+    </Show>
     <Dialog
       open={auth.isAuthModalOpen()}
       onOpenChange={(open) => {
         if (open) return;
         if (step() === "checking") return; // don't let ESC/overlay-click close mid-check
         if (step() === "more-info") return; // birth date / gender are required — no skipping, so no ESC/overlay close either
-        if (verifying()) return; // the phone is required too; "ยกเลิกการเข้าสู่ระบบ" is the way out
         close();
       }}
     >
@@ -297,7 +272,7 @@ export function AuthModal() {
             aria-modal="true"
             class="relative flex max-h-[90vh] w-full max-w-[429px] flex-col sm:max-w-[500px] items-center gap-6 overflow-y-auto rounded-[32px] bg-white p-6 shadow-card outline-none motion-reduce:animate-none data-[expanded]:animate-modal-in data-[closed]:animate-modal-out sm:p-10"
           >
-            <Show when={step() !== "checking" && step() !== "more-info" && !verifying()}>
+            <Show when={step() !== "checking" && step() !== "more-info"}>
               <Dialog.CloseButton
                 aria-label="ปิด"
                 class="group absolute right-3 top-3 flex size-11 shrink-0 items-center justify-center"
@@ -329,10 +304,7 @@ export function AuthModal() {
                 </Show>
 
                 <form
-                  onSubmit={(e) => {
-                    setOtpFor("signin");
-                    requestOtp(e);
-                  }}
+                  onSubmit={requestOtp}
                   novalidate
                   class="flex w-full flex-col gap-2"
                 >
@@ -382,7 +354,7 @@ export function AuthModal() {
                 <div class="flex w-full flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => signIn({ method: "line", value: MOCK_LINE_PROFILE.lineUserId, name: MOCK_LINE_PROFILE.name })}
+                    onClick={() => openProvider("line")}
                     class="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill bg-[#06c755] px-4 py-2.5 text-base font-medium text-white transition-opacity duration-150"
                   >
                     <img src={lineIcon} alt="" class="size-5 shrink-0" />
@@ -390,7 +362,7 @@ export function AuthModal() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => signIn({ method: "google", value: MOCK_GOOGLE_PROFILE.email, name: MOCK_GOOGLE_PROFILE.name })}
+                    onClick={() => openProvider("google")}
                     class="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill border border-surface-gray bg-white px-4 py-2.5 text-base font-medium text-ink transition-colors duration-150 lg:hover:bg-surface-gray"
                   >
                     <img src={googleIcon} alt="" class="size-5 shrink-0" />
@@ -418,67 +390,11 @@ export function AuthModal() {
                 </div>
               </Match>
 
-              {/* 1b — LINE / Google signed in without a phone: verify one (points belong to LINE + phone) */}
-              <Match when={step() === "verify-phone"}>
-                <div class="mt-4 flex flex-col items-center gap-2 text-center">
-                  <Dialog.Title as="h1" class="text-2xl font-semibold text-ink">
-                    ยืนยันเบอร์โทรศัพท์
-                  </Dialog.Title>
-                  <p class="text-base text-ink-gray">
-                    <Phrases text="คะแนน Charmiss Club ผูกกับเบอร์โทรศัพท์ ยืนยันเบอร์ของคุณ เพื่อสะสมคะแนน และเข้าสู่ระบบได้ทุกช่องทาง" />
-                  </p>
-                </div>
-
-                <Show when={formError()}>
-                  <p class="w-full rounded-card bg-danger-soft px-4 py-2 text-center text-sm text-danger-strong" role="alert">
-                    {formError()}
-                  </p>
-                </Show>
-
-                <form
-                  onSubmit={(e) => {
-                    setOtpFor("verify");
-                    requestOtp(e);
-                  }}
-                  novalidate
-                  class="flex w-full flex-col gap-2"
-                >
-                  <label for="auth-modal-contact" class="text-base font-medium text-ink">
-                    กรอกเบอร์โทรศัพท์
-                  </label>
-                  <PhoneField id="auth-modal-contact" size="lg" value={contact()} onValue={setContact} error={contactError()} />
-                  <button
-                    type="submit"
-                    class="flex min-h-[44px] w-full items-center justify-center rounded-pill px-4 py-2.5 text-base font-medium transition-colors duration-150"
-                    classList={{ "bg-brand-pink text-white lg:hover:bg-brand-pink/90": contactValid(), "bg-surface-gray text-ink-gray": !contactValid() }}
-                  >
-                    ขอรหัส OTP
-                  </button>
-                </form>
-
-                <p class="flex items-center gap-1.5 rounded-lg bg-surface-pink px-4 py-2 text-xs text-ink">
-                  <InfoIcon />
-                  <span>
-                    <Phrases
-                      text={
-                        result()?.crmHint
-                          ? "อีเมลนี้ตรงกับสมาชิก Charmiss Club ยืนยันเบอร์ที่ใช้สมัครสมาชิกไว้ เพื่อรับคะแนนเดิม"
-                          : "เคยเป็นสมาชิก Charmiss Club ใช้เบอร์เดิม ระบบจะนำคะแนนเดิมมารวมให้อัตโนมัติ"
-                      }
-                    />
-                  </span>
-                </p>
-
-                <button type="button" onClick={cancelVerify} class="min-h-11 text-sm font-medium text-ink-gray underline">
-                  ยกเลิกการเข้าสู่ระบบ
-                </button>
-              </Match>
-
               {/* 2 — OTP (prototype: any 6 digits) */}
               <Match when={step() === "otp"}>
                 <button
                   type="button"
-                  onClick={() => setStep(otpFor() === "verify" ? "verify-phone" : "start")}
+                  onClick={() => setStep("start")}
                   class="absolute left-4 top-4 flex min-h-11 items-center gap-1 rounded-pill px-3 text-sm font-medium text-ink-gray transition-colors duration-150 hover:bg-surface-gray"
                 >
                   <ChevronIcon direction="left" class="size-5" />
@@ -523,11 +439,6 @@ export function AuthModal() {
                     </button>
                   </Show>
                 </p>
-              </Match>
-
-              {/* 2b — the verified number belongs to another account */}
-              <Match when={step() === "merge" && mergeFlow.check()}>
-                <AccountMergeStep flow={mergeFlow} onUseOther={useOtherPhone} />
               </Match>
 
               {/* 3 — checking the Charmiss Club CRM */}
@@ -666,6 +577,7 @@ export function AuthModal() {
         </div>
       </Dialog.Portal>
     </Dialog>
+    </>
   );
 }
 

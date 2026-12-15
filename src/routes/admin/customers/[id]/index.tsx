@@ -486,6 +486,9 @@ function MergeLogItem(props: { entry: MemberMergeLog }) {
       <Show when={m().reason}>
         <p class="text-xs leading-[1.75] text-ink">เหตุผล: {m().reason}</p>
       </Show>
+      <Show when={m().cordyRequestId}>
+        <p class="text-xs text-ink-gray">ส่งคำขอรวมบัญชีไปที่ Cordy แล้ว ({m().cordyRequestId})</p>
+      </Show>
     </li>
   );
 }

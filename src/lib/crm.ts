@@ -35,10 +35,24 @@ const CRM_MEMBERS: CrmMember[] = [
   { crmMemberId: "CRM-000318", name: "สมศรี มีสุข", phone: "0865554444", email: "somsri.m@example.com", coins: 12400, birthDate: "1988-04-12", gender: "female", lastActiveAt: "2022-11-03" },
 ];
 
-/** The profile our mock "Continue with LINE" returns — linked to a CRM member, so LINE demonstrates the carry-over. */
-export const MOCK_LINE_PROFILE = { lineUserId: "U-line-kamolchanok", name: "กมลชนก ใจดี" };
-/** The profile our mock "Continue with Google" returns — not in the CRM, so Google demonstrates a new sign-up. */
-export const MOCK_GOOGLE_PROFILE = { email: "mint.p@gmail.com", name: "มิ้นท์ ป." };
+/**
+ * The LINE accounts the mock LINE Login offers to pick from: กมลชนก is a Charmiss Club (CRM) member, so she
+ * shows the points carry-over; ปิยะดา is in no CRM, so she starts at 0.
+ */
+export const MOCK_LINE_ACCOUNTS = [
+  { lineUserId: "U-line-kamolchanok", name: "กมลชนก ใจดี" },
+  { lineUserId: "U-line-piyada", name: "ปิยะดา สุขใจ" },
+];
+export type MockLineAccount = (typeof MOCK_LINE_ACCOUNTS)[number];
+export const MOCK_LINE_PROFILE = MOCK_LINE_ACCOUNTS[0];
+export const mockLineName = (lineUserId: string) => MOCK_LINE_ACCOUNTS.find((a) => a.lineUserId === lineUserId)?.name ?? "";
+/** The Google accounts the mock Google sign-in offers to pick from (neither is in the CRM). */
+export const MOCK_GOOGLE_ACCOUNTS = [
+  { email: "mint.p@gmail.com", name: "มิ้นท์ ป." },
+  { email: "ploy.k@gmail.com", name: "พลอย ก." },
+];
+export type MockGoogleAccount = (typeof MOCK_GOOGLE_ACCOUNTS)[number];
+export const MOCK_GOOGLE_PROFILE = MOCK_GOOGLE_ACCOUNTS[0];
 
 export type SignInMethod = "phone" | "email" | "line" | "google";
 export type SignInIdentity = { method: SignInMethod; value: string; name?: string };
@@ -86,3 +100,6 @@ export function todayThaiLabel(date = new Date()): string {
   const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
   return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear() + 543}`;
 }
+
+/** Prototype: is this LINE id in the CRM already (an existing Charmiss Club member)? No delay, for labels only. */
+export const isCrmLine = (lineUserId: string) => CRM_MEMBERS.some((m) => m.lineUserId === lineUserId);

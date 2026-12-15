@@ -3,87 +3,41 @@ import { isServer } from "solid-js/web";
 import type { User } from "./types";
 import { MOCK_USER } from "./accountData";
 import { createDialogOpenState } from "./focusRestore";
-import { crmMemberById, crmMemberByLine, crmMemberByPhone, lookupCrmMember, needsExtraCheck, MOCK_GOOGLE_PROFILE, MOCK_LINE_PROFILE, type CrmMember, type SignInIdentity } from "./crm";
-import { adoptProfile, digitsOf, moveAccount, readCoins, readLinked, readLinkedPhones, readProfiles, resolveAccountKey, saveCoins, saveLinkedPhone, writeProfiles } from "./memberAccountStore";
+import { crmMemberById, crmMemberByLine, crmMemberByPhone, mockLineName, type CrmMember, type SignInIdentity } from "./crm";
+import { digitsOf, readCoins, readProfiles, recordMergedInto, resolveAccountKey, saveCoins, writeProfiles } from "./memberAccountStore";
 import { refreshCollectedCoupons } from "./collectedCoupons";
-import { findCustomerByAccountKey, findCustomerByPhone, memberPoints, findMemberCustomerCode, findMemberRecord, mergeMemberRecords, recordMemberProfile, recordMemberSignIn } from "./memberRegistry";
+import { customerById, findMemberCustomerCode, findMemberRecord, mergeMemberRecords, recordMemberProfile, recordMemberSignIn } from "./memberRegistry";
+import { toStoredThaiPhone } from "./validators";
 
-/** What sign-in found: an existing Charmiss Club (CRM) member whose coins were carried over, or a brand-new member. */
+/** What sign-in / linking did: a Charmiss Club (CRM) member, a new member, or another account merged in. */
 export type SignInResult = {
-  /** "merged" = the phone verified belonged to another web account and the member chose to make them one. */
-  member: "crm" | "new" | "merged";
+  /**
+   * "crm" = a Charmiss Club member's first sign-in on the website (their points came over: the welcome-back popup).
+   * "new" = a new member. "returning" = an account that has signed in here before. "merged" = another account
+   * was linked in and its points added.
+   */
+  member: "crm" | "new" | "returning" | "merged";
   coinsTransferred: number;
   name: string;
   /** Profile fields neither the CRM nor this member's saved profile has — the Auth Modal asks for these ("ข้อมูลเพิ่มเติม"). */
   missingProfile: ProfileExtraField[];
-  /**
-   * Signed in with LINE / Google and no phone number yet. Charmiss Club points belong to the LINE account
-   * and the phone number, so the Auth Modal asks for the phone (with OTP) before anything else.
-   */
-  needsPhone: boolean;
-  /**
-   * Google sign-in whose email matches a Charmiss Club (CRM) member. Only a hint: CRM emails were typed in
-   * by hand, so the points move over once the member verifies that member's phone by OTP.
-   */
-  crmHint?: boolean;
-  /**
-   * Phone sign-in to a dormant CRM member with many points, the first time on the website: the OTP alone
-   * doesn't take the points over. Signed in without them; the Auth Modal runs the same extra check as
-   * linking a phone (`checkPhone` → "ยืนยันตัวตนเพิ่มอีกขั้น") on this number.
-   */
-  needsCrmCheck?: boolean;
 };
 
-/** Who a sign-in channel row shows: phone, LINE, Google. */
-export type MemberChannel = "phone" | "line" | "google";
+/** What the member links on "ข้อมูลส่วนตัว": a phone (OTP), an email (OTP to the email) or LINE (LINE Login). */
+export type LinkChannel = "phone" | "email" | "line";
 
-/** One side of "พบบัญชีเดิมของคุณ": enough for the member to recognise the account. */
-export type AccountSummary = {
-  name: string;
-  phone: string;
-  coins: number;
-  channels: MemberChannel[];
-  googleEmail?: string;
-  memberSince?: string;
-};
+/** The account a verified phone / email / LINE belongs to, as the confirm modal shows it (0 points when it has none). */
+export type AccountSummary = { name: string; coins: number };
 
 /**
- * What verifying this phone (OTP passed) would do to the signed-in account. The OTP proves the member holds
- * the number; whether that is enough to join the account behind it depends on what else that account has:
- * - ok: the number is free, already theirs, or a CRM member not on the website yet (joins automatically).
- * - merge: another web account has it; ask before making the two one ("รวมเป็นบัญชีเดียว").
- * - needs-line: that account is linked to a LINE account this one isn't; sign in to that LINE first.
- * - needs-birthdate: a CRM member with many points and no activity for a long time (`needsExtraCheck`); the birth
- *   date on record proves it is still the same person.
- * - blocked: two CRM members, two different LINE accounts, or a risky account that can't be proven ("risk").
- *   The member can't merge these; Charmiss staff can (Admin "รวมบัญชี").
+ * After a phone / email / LINE is verified on "ข้อมูลส่วนตัว":
+ * - merge: the confirm modal, every time. "บัญชี: <label> มี N คะแนน จะถูกนำมารวมกับคะแนนของ บัญชี: <currentLabel>"
+ *   with that account's points (0 when it has no account yet).
+ * - ok: it already belongs to this account (nothing to confirm).
  */
-export type PhoneCheck =
+export type LinkCheck =
   | { kind: "ok" }
-  | { kind: "merge"; current: AccountSummary; other: AccountSummary }
-  | { kind: "needs-line"; current: AccountSummary; other: AccountSummary }
-  | { kind: "needs-birthdate"; current: AccountSummary; other: AccountSummary }
-  | { kind: "blocked"; reason: "two-crm" | "line" | "risk" };
-
-/**
- * What the member proved besides the OTP: the LINE account they signed in to ("ยืนยันด้วย LINE"), or the
- * birth date they gave for a dormant high-points CRM member ("ยืนยันตัวตนเพิ่มอีกขั้น").
- */
-export type PhoneProof = { line?: string; birthDate?: string };
-
-/** Linking a LINE / Google account that already belongs to a member with another phone number. */
-export class IdentityTakenError extends Error {
-  constructor() {
-    super("identity-taken");
-  }
-}
-
-/** Why a phone number can't be used: it already belongs to another member (their points live on it). */
-export class PhoneTakenError extends Error {
-  constructor() {
-    super("phone-taken");
-  }
-}
+  | { kind: "merge"; channel: LinkChannel; label: string; currentLabel: string; other: AccountSummary };
 
 /** The "ข้อมูลเพิ่มเติม" fields asked after sign-in when missing — same fields as `/account/profile`'s วันเกิด / เพศ. */
 export type ProfileExtraField = "birthDate" | "gender";
@@ -92,44 +46,28 @@ type AuthContextValue = {
   user: () => User | null;
   isAuthenticated: () => boolean;
   /**
-   * Stands in for a real sign-in / sign-up (no auth backend): one call for
-   * every method (phone + OTP, email + OTP, LINE, Google). Looks the person up
-   * in the Charmiss Club CRM — a match signs them in as that member with their
-   * coins carried over automatically; otherwise a new member is created. Either
-   * way the member's record (and where they came from) is written for Admin.
+   * Stands in for a real sign-in (no auth backend): phone + OTP, LINE or Google. Each channel is an account of
+   * its own until it is linked to another on "ข้อมูลส่วนตัว"; a linked one signs in to the account it joined.
+   * A CRM member's phone or LINE signs in as that member, points carried over. Admin's record is written too.
    */
   login: (identity: SignInIdentity) => Promise<SignInResult>;
   logout: () => void;
   /** Stands in for `PATCH /me` — the account's "ข้อมูลส่วนตัว" page; kept in this browser only. */
   updateProfile: (patch: ProfilePatch) => Promise<void>;
+  /** After the OTP on "เชื่อมเบอร์โทรศัพท์": what the confirm modal shows. */
+  checkPhone: (phone: string) => Promise<LinkCheck>;
+  /** "ยืนยันรวมบัญชี" for the phone: links it, merging the account it belonged to. */
+  linkPhone: (phone: string) => Promise<SignInResult>;
+  /** Mock LINE Login ("เชื่อมบัญชี LINE"): the LINE account picked comes back. */
+  proveLine: (lineUserId: string) => Promise<string>;
+  checkLine: (lineUserId: string) => Promise<LinkCheck>;
+  linkLine: (lineUserId: string) => Promise<SignInResult>;
+  /** After the OTP sent to the email on "เชื่อมอีเมล". */
+  checkEmail: (email: string) => Promise<LinkCheck>;
+  linkEmail: (email: string) => Promise<SignInResult>;
   /**
-   * After LINE / Google sign-in: the phone number the member just verified by OTP. If it belongs to a
-   * Charmiss Club (CRM) member, this account becomes that member (points carried over, LINE linked to it).
-   */
-  linkPhone: (phone: string, proof?: PhoneProof) => Promise<SignInResult>;
-  /**
-   * After the OTP on a number, before using it (sign-in's phone step and the profile's "เปลี่ยนเบอร์"):
-   * whether it is free, joins a CRM member, needs the member's OK to merge two web accounts, or can't be merged here.
-   * `proof` = what else the member just proved (the LINE they signed in to, the birth date they gave).
-   */
-  checkPhone: (phone: string, proof?: PhoneProof) => Promise<PhoneCheck>;
-  /** "เปลี่ยนเบอร์" on the profile, after OTP on the new number and `checkPhone`. Same joining / merging as `linkPhone`. */
-  changePhone: (phone: string, proof?: PhoneProof) => Promise<SignInResult>;
-  /** Mock LINE login on the "ยืนยันด้วย LINE" step: the LINE user id it comes back with. */
-  proveLine: () => Promise<string>;
-  /** "เชื่อมบัญชี LINE" on the profile (mock: the LINE login comes back at once). Throws `IdentityTakenError`. */
-  linkLine: () => Promise<void>;
-  /** "เชื่อมบัญชี Google" on the profile (mock Google profile). Throws `IdentityTakenError`. */
-  linkGoogle: () => Promise<void>;
-  /**
-   * Auth Modal state lives here (not a separate store) since it's Auth UI
-   * state, not a new concept — `openAuthModal()` is callable from any
-   * component (Header, ProductCard/ProductGallery's wishlist guest-block,
-   * Account's guest prompt, ...), not owned by any single one of them.
-   * There is no `returnContext`/`redirect` concept anymore: a modal opens
-   * *on top of* whatever page the shopper is already on, so closing it
-   * (on success or cancel) already "returns" them there — that mechanism
-   * only existed because Login used to be a full page navigation.
+   * Auth Modal state lives here (not a separate store) since it's Auth UI state: `openAuthModal()` is callable
+   * from any component, and the modal opens on top of whatever page the shopper is on.
    */
   isAuthModalOpen: () => boolean;
   openAuthModal: () => void;
@@ -138,45 +76,44 @@ type AuthContextValue = {
 
 export type ProfilePatch = Partial<Pick<User, "name" | "email" | "phone" | "birthDate" | "gender">>;
 
+/** What an account keeps on this browser: its profile edits, the channels linked to it, its Admin record. */
+type AccountRecord = ProfilePatch & Pick<User, "googleEmail" | "lineUserId"> & { crmMemberId?: string; customerId?: string };
+
 const AuthContext = createContext<AuthContextValue>();
 
 const STORAGE_KEY = "charmiss:auth";
 /** Pre-`accountKey` sessions kept one profile for "whoever is signed in" — still read for those. */
 const PROFILE_KEY = "charmiss:auth:profile";
-/** The LINE account linked to this phone, if a LINE sign-in was linked to it. */
-function readLinkedLine(phone: string): string | undefined {
-  return isServer ? undefined : readLinked("line", phone);
-}
-/** The Google account (email) linked to this phone, if a Google sign-in was linked to it. */
-function readLinkedGoogle(phone: string): string | undefined {
-  return isServer ? undefined : readLinked("google", phone);
-}
-// Emails match case-insensitively; LINE user ids are case-sensitive.
-const identityKey = (identity: Pick<SignInIdentity, "method" | "value">) =>
-  `${identity.method}:${identity.method === "line" ? identity.value.trim() : identity.value.trim().toLowerCase()}`;
 
-function readProfile(accountKey: string | undefined): ProfilePatch {
+function readAccount(accountKey: string | undefined): AccountRecord {
   try {
-    if (accountKey) return readProfiles<ProfilePatch>()[accountKey] ?? {};
-    return JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "{}") as ProfilePatch;
+    if (accountKey) return readProfiles<AccountRecord>()[accountKey] ?? {};
+    return JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "{}") as AccountRecord;
   } catch {
     return {};
   }
 }
+function saveAccount(accountKey: string, patch: AccountRecord) {
+  const all = readProfiles<AccountRecord>();
+  const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+  writeProfiles({ ...all, [accountKey]: { ...all[accountKey], ...clean } });
+}
+/** The member's own edits shown over the session (never the bookkeeping fields). */
+function shownOf(saved: AccountRecord): ProfilePatch {
+  const { name, email, phone, birthDate, gender } = saved;
+  return Object.fromEntries(Object.entries({ name, email, phone, birthDate, gender }).filter(([, v]) => v !== undefined));
+}
 
-type StoredSession = Pick<User, "name" | "email" | "phone" | "coinBalance" | "memberSource" | "birthDate" | "gender" | "lineUserId" | "googleEmail"> & {
-  /** Which member this is across sign-ins: the CRM member id, else the phone digits / email signed in with. */
+type StoredSession = Pick<User, "name" | "email" | "phone" | "coinBalance" | "memberSource" | "birthDate" | "gender" | "lineUserId" | "googleEmail" | "signInMethod"> & {
+  /** Which account this is: a CRM member id, else the channel it started with (`phone:…`, `google:…`, `line:…`). */
   accountKey?: string;
   crmMemberId?: string;
 };
 
-/** `accountKey` for a sign-in — the CRM member id when matched, so phone/LINE/email all land on the same profile. */
-function accountKeyFor(identity: SignInIdentity, crmMemberId: string | undefined): string {
-  if (crmMemberId) return crmMemberId;
-  return identity.method === "phone" ? `phone:${identity.value.replace(/\D/g, "")}` : `${identity.method}:${identity.value.trim().toLowerCase()}`;
-}
+/** A channel's own account key, before any linking: `phone:<digits>`, `google:<email>`, `line:<id>`. */
+const channelKey = (method: SignInIdentity["method"] | LinkChannel, value: string) =>
+  method === "phone" ? `phone:${digitsOf(value)}` : method === "line" ? `line:${value.trim()}` : `google:${value.trim().toLowerCase()}`;
 
-/** The member's formal customer code ("CM-000002") — the number on their Admin Customer record, the same on every sign-in. */
 function memberCodeFor(member: { crmMemberId?: string; phone: string; email: string }): string | undefined {
   return findMemberCustomerCode(member);
 }
@@ -188,7 +125,7 @@ function readInitial(): User | null {
     if (!raw) return null;
     // "1" = a session from before sign-in carried member details — the original mock persona.
     const session: Partial<StoredSession> = raw === "1" ? {} : (JSON.parse(raw) as StoredSession);
-    const u: User = { ...MOCK_USER, ...session, ...readProfile(session.accountKey) };
+    const u: User = { ...MOCK_USER, ...session, ...shownOf(readAccount(session.accountKey)) };
     return { ...u, memberCode: memberCodeFor({ crmMemberId: session.crmMemberId, phone: u.phone, email: u.email }) };
   } catch {
     return null;
@@ -196,36 +133,25 @@ function readInitial(): User | null {
 }
 
 export function AuthProvider(props: { children: JSX.Element }) {
-  // Same SSR-safe hydration fix as CartProvider/WishlistProvider: start `null`
-  // on both server and client, then read the real (persisted) session in
-  // `onMount`, strictly after hydration — reading localStorage synchronously
-  // here would make the client's initial render disagree with SSR's and
-  // freeze the Header's logged-in state at "guest" forever after a hard
-  // refresh, the exact bug already fixed once for Cart and Wishlist.
+  // Same SSR-safe hydration fix as CartProvider/WishlistProvider: start `null` on both server and client, then
+  // read the persisted session in `onMount`, strictly after hydration.
   const [user, setUser] = createSignal<User | null>(null);
-  // The signed-in member's `accountKey` / CRM id — where `updateProfile` saves, and how Admin's record is found.
-  let account: Pick<StoredSession, "accountKey" | "crmMemberId"> = {};
-  // The whole signed-in session (who this member is), so linking a phone / LINE can rewrite it.
+  // The whole signed-in session (who this member is), so linking a phone / email / LINE can rewrite it.
   let session: StoredSession | undefined;
-  // The LINE / Google sign-in a phone gets linked to (`linkPhone`).
-  let lastIdentity: SignInIdentity | undefined;
   onMount(() => {
     setUser(readInitial());
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw && raw !== "1") {
-        session = JSON.parse(raw) as StoredSession;
-        account = { accountKey: session.accountKey, crmMemberId: session.crmMemberId };
-      }
+      if (raw && raw !== "1") session = JSON.parse(raw) as StoredSession;
     } catch {}
   });
 
-  /** Signs this session in (memory + storage) with what this member saved before on top. */
+  /** Signs this session in (memory + storage), with the member's own edits on top. */
   const applySession = (next: StoredSession): User => {
     session = next;
-    account = { accountKey: next.accountKey, crmMemberId: next.crmMemberId };
-    const saved = isServer ? {} : readProfile(next.accountKey);
-    const signedIn: User = { ...MOCK_USER, ...next, ...saved, memberCode: memberCodeFor(next) };
+    const shown = isServer ? {} : shownOf(readAccount(next.accountKey));
+    const u: User = { ...MOCK_USER, ...next, ...shown };
+    const signedIn: User = { ...u, memberCode: memberCodeFor({ crmMemberId: next.crmMemberId, phone: u.phone, email: u.email }) };
     setUser(signedIn);
     if (!isServer) {
       try {
@@ -237,263 +163,186 @@ export function AuthProvider(props: { children: JSX.Element }) {
     }
     return signedIn;
   };
-  const resultFor = (signedIn: User, crm: CrmMember | undefined): SignInResult => ({
-    member: crm ? "crm" : "new",
-    coinsTransferred: crm ? signedIn.coinBalance : 0,
-    name: signedIn.name,
-    missingProfile: (["birthDate", "gender"] as const).filter((field) => !signedIn[field]),
-    needsPhone: !signedIn.phone,
-  });
+  const missingOf = (u: User) => (["birthDate", "gender"] as const).filter((field) => !u[field]);
 
   /**
-   * Who holds this number now, following merges: the CRM member (only while its points are still its own) and
-   * the web Customer record. A number merged away leads to the account it was merged into (`redirected`).
+   * The account a phone / email / LINE belongs to now: its CRM member (a CRM phone or LINE), else its own
+   * channel key, followed through every link / merge since. Points: what it saved, else the CRM balance, else 0.
    */
-  const ownerOf = (phone: string) => {
-    const rawCrm = crmMemberByPhone(phone);
-    const key = rawCrm?.crmMemberId ?? `phone:${digitsOf(phone)}`;
-    const resolved = isServer ? key : resolveAccountKey(key);
-    if (resolved !== key) {
-      return { crm: resolved.startsWith("phone:") ? undefined : crmMemberById(resolved), holder: findCustomerByAccountKey(resolved), key: resolved, redirected: true };
-    }
-    return { crm: rawCrm, holder: findCustomerByPhone(phone), key, redirected: false };
+  const accountOf = (channel: SignInIdentity["method"] | LinkChannel, value: string) => {
+    const rawCrm = channel === "phone" ? crmMemberByPhone(value) : channel === "line" ? crmMemberByLine(value) : undefined;
+    const start = rawCrm?.crmMemberId ?? channelKey(channel, value);
+    const key = isServer ? start : resolveAccountKey(start);
+    const crm = key.startsWith("CRM-") ? crmMemberById(key) : undefined;
+    const saved = isServer ? {} : readAccount(key);
+    const coins = (isServer ? undefined : readCoins()[key]) ?? crm?.coins ?? 0;
+    return { key, crm, saved, coins };
   };
 
   const login: AuthContextValue["login"] = async (identity) => {
-    // A LINE / Google account linked to a phone before: that phone's member.
-    const linkedPhone = identity.method === "line" || identity.method === "google" ? (isServer ? undefined : readLinkedPhones()[identityKey(identity)]) : undefined;
-    const found = await lookupCrmMember(identity);
-    const signInPhone = identity.method === "phone" ? identity.value : linkedPhone;
-    const owner = signInPhone ? ownerOf(signInPhone) : undefined;
-    // LINE: the CRM member found by LINE, unless its points were already merged into another account.
-    const lineCrm = identity.method === "line" && found && (isServer || resolveAccountKey(found.crmMemberId) === found.crmMemberId) ? found : undefined;
-    // Google: an email the CRM has is only a hint. The points move once that member's phone is verified by OTP.
-    const crm = owner ? (owner.crm ?? lineCrm) : identity.method === "google" ? undefined : identity.method === "line" ? lineCrm : found;
-    // LINE / Google the first time: no phone until the member verifies one (OTP), even for a CRM member found by LINE.
-    // A number merged into another account signs in to that account (and its number).
-    const phone = owner ? (owner.redirected && owner.holder ? owner.holder.phone : signInPhone!) : identity.method === "email" ? (crm?.phone ?? "") : "";
-    const accountKey = crm?.crmMemberId ?? (phone ? `phone:${digitsOf(phone)}` : accountKeyFor(identity, undefined));
-    if (!isServer) adoptProfile(accountKeyFor(identity, undefined), accountKey); // sessions from before phone-keyed accounts
+    const { key, crm, saved, coins } = accountOf(identity.method, identity.value);
+    const crmMemberId = crm?.crmMemberId ?? saved.crmMemberId;
     const next: StoredSession = {
-      name: crm?.name ?? (owner?.redirected && owner.holder ? `${owner.holder.firstName} ${owner.holder.lastName}`.trim() : undefined) ?? identity.name ?? MOCK_USER.name,
-      phone,
-      // A Google account linked to a member keeps that member's email; a new one brings its own.
-      email: identity.method === "email" ? identity.value : identity.method === "google" ? crm?.email || identity.value : (crm?.email ?? ""),
-      // CRM members start with the coins carried over; a new member starts at 0. A merged account keeps its total.
-      coinBalance: (isServer ? undefined : readCoins()[accountKey]) ?? crm?.coins ?? 0,
-      memberSource: crm ? "crm" : "new",
-      birthDate: crm?.birthDate,
-      gender: crm?.gender,
-      accountKey,
-      crmMemberId: crm?.crmMemberId,
-      lineUserId: identity.method === "line" ? identity.value : (crm?.lineUserId ?? (phone ? readLinkedLine(phone) : undefined)),
-      googleEmail: identity.method === "google" ? identity.value : phone ? readLinkedGoogle(phone) : undefined,
+      name: saved.name ?? crm?.name ?? identity.name ?? MOCK_USER.name,
+      phone: saved.phone ?? crm?.phone ?? (identity.method === "phone" ? identity.value : ""),
+      email: identity.method === "google" ? identity.value : (saved.email ?? crm?.email ?? ""),
+      coinBalance: coins,
+      memberSource: crmMemberId ? "crm" : "new",
+      birthDate: saved.birthDate ?? crm?.birthDate,
+      gender: saved.gender ?? crm?.gender,
+      accountKey: key,
+      crmMemberId,
+      lineUserId: saved.lineUserId ?? crm?.lineUserId ?? (identity.method === "line" ? identity.value : undefined),
+      googleEmail: saved.googleEmail ?? (identity.method === "google" ? identity.value : undefined),
+      signInMethod: identity.method,
     };
-    lastIdentity = identity;
-    // A dormant high-points CRM member not on the website yet: no points (and no number) until the extra check passes.
-    if (identity.method === "phone" && crm && !isServer && needsExtraCheck(crm) && !findCustomerByAccountKey(crm.crmMemberId)) {
-      const pending: StoredSession = { name: identity.name ?? MOCK_USER.name, phone: "", email: "", coinBalance: 0, memberSource: "new", accountKey: `pending:${digitsOf(phone)}` };
-      return { ...resultFor(applySession(pending), undefined), needsPhone: true, needsCrmCheck: true };
+    if (!isServer) {
+      // Admin's Customer record for this account, remembered so an account without a phone finds it again.
+      const record = customerById(saved.customerId) ?? recordMemberSignIn(identity, crm, next);
+      saveAccount(key, {
+        name: saved.name ?? next.name,
+        phone: next.phone || undefined,
+        googleEmail: next.googleEmail,
+        lineUserId: next.lineUserId,
+        crmMemberId,
+        customerId: record?.id,
+      });
+      saveCoins(key, coins);
     }
-    recordMemberSignIn(identity, crm, next);
-    // What this member saved before (on this browser) wins over the CRM copy.
-    return { ...resultFor(applySession(next), crm), crmHint: identity.method === "google" && !linkedPhone && !!found };
+    const signedIn = applySession(next);
+    // First time on the website: this account has no record here yet (it gets one above).
+    const first = !saved.customerId;
+    return {
+      member: !first ? "returning" : crmMemberId ? "crm" : "new",
+      coinsTransferred: first && crmMemberId ? signedIn.coinBalance : 0,
+      name: signedIn.name,
+      missingProfile: missingOf(signedIn),
+    };
   };
 
-  const summaryOf = (s: StoredSession): AccountSummary => ({
-    name: user()?.name ?? s.name,
-    phone: s.phone,
-    coins: s.coinBalance,
-    channels: [s.phone && "phone", s.lineUserId && "line", s.googleEmail && "google"].filter((c): c is MemberChannel => !!c),
-    googleEmail: s.googleEmail,
-  });
+  /** "บัญชี: 081-234-5678" / the Gmail / "LINE …": how the member knows the signed-in account in the confirm modal. */
+  const labelOf = (s: StoredSession) =>
+    s.phone ? toStoredThaiPhone(s.phone) : s.googleEmail || s.email || (s.lineUserId ? `LINE ${user()?.name ?? s.name}`.trim() : s.name);
+  const labelFor = (channel: LinkChannel, value: string, name: string) =>
+    channel === "phone" ? toStoredThaiPhone(value) : channel === "email" ? value : `LINE ${name}`.trim();
 
-  const checkPhoneFor = (current: StoredSession, phone: string, proof: PhoneProof = {}): PhoneCheck => {
-    const { crm, holder, key: otherKey } = ownerOf(phone);
-    const own = findMemberRecord({ crmMemberId: current.crmMemberId, phone: current.phone, email: current.email });
-    const otherCrmId = crm?.crmMemberId ?? holder?.crmMemberId;
-    const mine = otherKey === current.accountKey || (!!otherCrmId && otherCrmId === current.crmMemberId) || (!!holder && !!own && holder.id === own.id);
-    if ((!crm && !holder) || mine) return { kind: "ok" };
-    // Two Charmiss Club members: maybe one person with two old cards, maybe not. Staff merge these, not the member.
-    if (otherCrmId && current.crmMemberId) return { kind: "blocked", reason: "two-crm" };
-    const otherPhone = holder?.phone || phone;
-    const otherLine = crm?.lineUserId ?? readLinkedLine(otherPhone);
-    // One account can't hold two LINE accounts.
-    if (otherLine && current.lineUserId && otherLine !== current.lineUserId) return { kind: "blocked", reason: "line" };
-    const otherGoogle = readLinkedGoogle(otherPhone);
-    const other: AccountSummary = {
-      name: holder ? `${holder.firstName} ${holder.lastName}`.trim() : (crm?.name ?? ""),
-      phone: otherPhone,
-      coins: holder ? memberPoints(holder) : (crm?.coins ?? 0),
-      channels: ["phone", ...(otherLine ? (["line"] as const) : []), ...(otherGoogle ? (["google"] as const) : [])],
-      googleEmail: otherGoogle,
-      memberSince: holder?.memberSince,
-    };
-    const lineProven = !!otherLine && (otherLine === proof.line || otherLine === current.lineUserId);
-    // The number may have changed hands since: the LINE on that account proves it is the same person.
-    if (otherLine && !lineProven) return { kind: "needs-line", current: summaryOf(current), other };
-    // Many points, no activity for a long time: the OTP alone isn't enough. LINE already proved it, else the birth date on record.
-    if (crm && needsExtraCheck(crm) && !lineProven) {
-      if (!crm.birthDate) return { kind: "blocked", reason: "risk" };
-      if (proof.birthDate !== crm.birthDate) return { kind: "needs-birthdate", current: summaryOf(current), other };
-    }
-    // A CRM member not on the website yet: joins automatically ("ยินดีต้อนรับกลับ").
-    if (!holder) return { kind: "ok" };
-    return { kind: "merge", current: summaryOf(current), other };
-  };
-
-  const checkPhone: AuthContextValue["checkPhone"] = async (phone, proof) => {
-    await new Promise((resolve) => setTimeout(resolve, 600)); // stands in for the member service round-trip
-    if (!session) throw new Error("not-signed-in");
-    return checkPhoneFor(session, phone, proof);
+  const checkFor = (channel: LinkChannel, value: string): LinkCheck => {
+    const current = session;
+    if (!current?.accountKey) throw new Error("not-signed-in");
+    const other = accountOf(channel, value);
+    if (other.key === current.accountKey) return { kind: "ok" };
+    const name = other.saved.name ?? other.crm?.name ?? (channel === "line" ? mockLineName(value) : "");
+    return { kind: "merge", channel, label: labelFor(channel, value, name), currentLabel: labelOf(current), other: { name, coins: other.coins } };
   };
 
   /**
-   * The phone just verified by OTP goes on the signed-in account: a free number is simply added; a CRM member's
-   * number joins that member (their points come over); another web account's number merges the two into one
-   * (points added up, LINE / Google / phone all lead to it). The UI has run `checkPhone` and asked first.
-   * Every join / merge is written to Admin's merge log.
+   * "ยืนยันรวมบัญชี": the verified phone / email / LINE joins the signed-in account, and only the points of the
+   * account it had come with it. That account's orders, coupons and addresses stay where they are (its points go
+   * to 0). Signing in with the verified channel (or the CRM member's) lands here from now on, and Cordy gets a
+   * Request Merge Customer (Admin's merge log).
    */
-  const attachPhone = (phone: string, proof: PhoneProof = {}): SignInResult => {
+  const attach = (channel: LinkChannel, value: string): SignInResult => {
     const current = session;
-    if (!current) throw new Error("not-signed-in");
-    const check = checkPhoneFor(current, phone, proof);
-    if (check.kind !== "ok" && check.kind !== "merge") throw new PhoneTakenError();
-    const { crm, holder, redirected } = ownerOf(phone);
-    // A number merged into another account: the member lands on that account, with its number.
-    const accountPhone = redirected && holder ? holder.phone : phone;
-    const own = findMemberRecord({ crmMemberId: current.crmMemberId, phone: current.phone, email: current.email });
-    const joinsCrm = crm && crm.crmMemberId !== current.crmMemberId ? crm : undefined;
-    const merging = check.kind === "merge";
-    const added = merging ? check.other.coins : (joinsCrm?.coins ?? 0);
-    const crmMemberId = current.crmMemberId ?? crm?.crmMemberId ?? holder?.crmMemberId;
-    const accountKey = crmMemberId ?? `phone:${digitsOf(accountPhone)}`;
+    if (!current?.accountKey) throw new Error("not-signed-in");
+    const keep = current.accountKey;
+    const other = accountOf(channel, value);
+    const separate = other.key !== keep;
+    const merging = separate && (other.coins > 0 || !!other.crm || !!other.saved.customerId);
+    const added = separate ? other.coins : 0;
+    const total = current.coinBalance + added;
+    // A CRM member's points can only be claimed once: this account now holds them.
+    const crmMemberId = current.crmMemberId ?? (separate ? other.crm?.crmMemberId : undefined);
+    const currentRecord = readAccount(keep);
+
     const next: StoredSession = {
       ...current,
-      name: joinsCrm?.name ?? (merging && check.other.name ? check.other.name : current.name),
-      phone: accountPhone,
-      email: current.email || joinsCrm?.email || holder?.email || "",
-      coinBalance: current.coinBalance + added,
-      memberSource: crmMemberId ? "crm" : current.memberSource,
-      birthDate: current.birthDate ?? joinsCrm?.birthDate ?? holder?.birthDate,
-      gender: current.gender ?? joinsCrm?.gender ?? holder?.gender,
-      accountKey,
+      coinBalance: total,
       crmMemberId,
-      lineUserId: current.lineUserId ?? crm?.lineUserId ?? readLinkedLine(accountPhone),
-      googleEmail: current.googleEmail ?? readLinkedGoogle(accountPhone),
+      memberSource: crmMemberId ? "crm" : current.memberSource,
+      phone: current.phone || (channel === "phone" ? value : ""),
+      email: current.email || (channel === "email" ? value : ""),
+      googleEmail: current.googleEmail ?? (channel === "email" ? value : undefined),
+      lineUserId: current.lineUserId ?? (channel === "line" ? value : undefined),
     };
-    if (merging || joinsCrm) {
-      // Profile edits, coupons and sign-in links of this account move to the one it became; its key leads there from now on.
-      moveAccount({ key: current.accountKey, phone: current.phone }, { key: accountKey, phone: accountPhone }, next.coinBalance);
-    } else {
-      adoptProfile(current.accountKey, accountKey);
-      saveCoins(accountKey, next.coinBalance);
-    }
 
-    // Admin's Customer list: one record for the member. A merge drops this account's own record into the other's.
-    const how = proof.line ? "ลูกค้ายืนยัน OTP และ LINE" : proof.birthDate ? "ลูกค้ายืนยัน OTP และวันเกิด" : "ลูกค้ายืนยันเบอร์ด้วย OTP";
-    const target = merging && holder ? holder : own;
-    if (target) {
+    // Points only: the other account keeps everything else, with 0 points.
+    if (separate) {
+      saveCoins(other.key, 0);
+      if (other.crm) recordMergedInto(other.key, keep); // the CRM member (and its phone / LINE) is this account now
+    }
+    recordMergedInto(channelKey(channel, value), keep); // signing in with it later lands here
+    saveCoins(keep, total);
+
+    // Admin: this account's record gets the points (and the channel); the other record stays, at 0 points
+    // and without the channel. The log carries the Cordy request.
+    const keepCustomer =
+      customerById(currentRecord.customerId) ??
+      findMemberRecord({ crmMemberId: current.crmMemberId, phone: current.phone, email: current.email }) ??
+      recordMemberSignIn({ method: current.signInMethod ?? "phone", value: current.phone, name: current.name }, undefined, current);
+    const found = !separate
+      ? undefined
+      : (customerById(other.saved.customerId) ??
+        (other.crm ? findMemberRecord({ crmMemberId: other.crm.crmMemberId, phone: other.crm.phone, email: "" }) : undefined) ??
+        (channel === "phone" ? findMemberRecord({ phone: value, email: "" }) : undefined));
+    const otherCustomer = found && found.id !== keepCustomer?.id ? found : undefined;
+    if (otherCustomer) {
+      mergeMemberRecords(otherCustomer.id, undefined, {
+        loyaltyPoints: 0,
+        ...(other.crm && { crmMemberId: undefined }), // the CRM member's points live on this account now
+        ...(channel === "phone" && { phone: "" }),
+        ...(channel === "email" && { email: "" }),
+      });
+    }
+    if (keepCustomer) {
       mergeMemberRecords(
-        target.id,
-        merging && own && own.id !== target.id ? own.id : undefined,
+        keepCustomer.id,
+        undefined,
         {
-          phone: accountPhone,
-          email: target.email || next.email,
           crmMemberId,
-          ...(joinsCrm && { source: "crm_migrated" as const, crmCoinsTransferred: joinsCrm.coins }),
-          loyaltyPoints: next.coinBalance,
-          birthDate: target.birthDate ?? next.birthDate,
-          gender: target.gender ?? next.gender,
+          loyaltyPoints: total,
+          ...(!keepCustomer.phone && next.phone && { phone: next.phone }),
+          ...(!keepCustomer.email && next.email && { email: next.email }),
         },
-        merging || joinsCrm
+        merging
           ? {
               by: "customer",
-              how,
-              keptPointsBefore: merging ? check.other.coins : current.coinBalance,
-              droppedFallback: joinsCrm ? { name: joinsCrm.name, phone: joinsCrm.phone, email: joinsCrm.email, crmMemberId: joinsCrm.crmMemberId, points: joinsCrm.coins } : undefined,
+              how: channel === "phone" ? "ลูกค้าเชื่อมเบอร์โทรศัพท์ ยืนยันด้วย OTP" : channel === "email" ? "ลูกค้าเชื่อมอีเมล ยืนยันด้วย OTP ทางอีเมล" : "ลูกค้าเชื่อม LINE ผ่าน LINE Login",
+              keptPointsBefore: current.coinBalance,
+              droppedFallback: otherCustomer
+                ? {
+                    id: otherCustomer.id,
+                    name: `${otherCustomer.firstName} ${otherCustomer.lastName}`.trim(),
+                    phone: otherCustomer.phone,
+                    email: otherCustomer.email,
+                    crmMemberId: otherCustomer.crmMemberId,
+                    points: added,
+                  }
+                : other.crm
+                  ? { name: other.crm.name, phone: other.crm.phone, email: other.crm.email, crmMemberId: other.crm.crmMemberId, points: added }
+                  : { name: labelFor(channel, value, other.saved.name ?? ""), phone: channel === "phone" ? value : "", points: added },
             }
           : undefined,
       );
-    } else {
-      const record = recordMemberSignIn({ method: "phone", value: accountPhone, name: next.name }, joinsCrm, next);
-      if (record && joinsCrm) {
-        mergeMemberRecords(record.id, undefined, {}, {
-          by: "customer",
-          how,
-          keptPointsBefore: current.coinBalance,
-          droppedFallback: { name: joinsCrm.name, phone: joinsCrm.phone, email: joinsCrm.email, crmMemberId: joinsCrm.crmMemberId, points: joinsCrm.coins },
-        });
-      }
     }
-
-    // Every way in (LINE, Google, the old number's links) now leads to this number.
-    const links = readLinkedPhones();
-    const moved = current.phone ? Object.keys(links).filter((k) => digitsOf(links[k]) === digitsOf(current.phone)) : [];
-    const keys = [
-      ...moved,
-      ...[lastIdentity, next.lineUserId ? { method: "line" as const, value: next.lineUserId } : undefined, next.googleEmail ? { method: "google" as const, value: next.googleEmail } : undefined]
-        .filter((i) => !!i && i.method !== "phone")
-        .map((i) => identityKey(i!)),
-    ];
-    if (keys.length) saveLinkedPhone(keys, accountPhone);
+    saveAccount(keep, {
+      name: currentRecord.name ?? current.name,
+      phone: next.phone || undefined,
+      email: currentRecord.email ?? (next.email || undefined),
+      googleEmail: next.googleEmail,
+      lineUserId: next.lineUserId,
+      crmMemberId,
+      customerId: keepCustomer?.id,
+    });
 
     const signedIn = applySession(next);
     refreshCollectedCoupons();
-    const crmMember = !!crmMemberId && (!!joinsCrm || current.memberSource === "crm");
-    return {
-      member: merging ? "merged" : crmMember ? "crm" : "new",
-      coinsTransferred: merging || joinsCrm ? added : crmMember ? next.coinBalance : 0,
-      name: signedIn.name,
-      missingProfile: (["birthDate", "gender"] as const).filter((field) => !signedIn[field]),
-      needsPhone: false,
-    };
+    return { member: merging ? "merged" : crmMemberId ? "crm" : "new", coinsTransferred: added, name: signedIn.name, missingProfile: missingOf(signedIn) };
   };
 
-  const linkPhone: AuthContextValue["linkPhone"] = async (phone, proof) => attachPhone(phone, proof);
-
-  const changePhone: AuthContextValue["changePhone"] = async (phone, proof) => {
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    if (!session || !user()) throw new Error("not-signed-in");
-    return attachPhone(phone, proof);
-  };
-
-  const proveLine: AuthContextValue["proveLine"] = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 600)); // mock LINE login
-    return MOCK_LINE_PROFILE.lineUserId;
-  };
-
-  /** A LINE / Google account already leading to another member's number can't be linked here. */
-  const assertFree = (method: "line" | "google", value: string, current: StoredSession) => {
-    const linked = readLinkedPhones()[identityKey({ method, value })];
-    if (linked && digitsOf(linked) !== digitsOf(current.phone)) throw new IdentityTakenError();
-  };
-
-  const linkLine: AuthContextValue["linkLine"] = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const current = session;
-    if (!current) throw new Error("not-signed-in");
-    // Mock LINE login: the demo LINE account belongs to its CRM member; anyone else gets a LINE account of their own.
-    const owner = crmMemberByLine(MOCK_LINE_PROFILE.lineUserId);
-    const lineUserId = owner && owner.crmMemberId === current.crmMemberId ? MOCK_LINE_PROFILE.lineUserId : `U-line-${current.accountKey ?? Date.now()}`;
-    assertFree("line", lineUserId, current);
-    if (current.phone) saveLinkedPhone([identityKey({ method: "line", value: lineUserId })], current.phone);
-    applySession({ ...current, lineUserId });
-  };
-
-  const linkGoogle: AuthContextValue["linkGoogle"] = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const current = session;
-    if (!current) throw new Error("not-signed-in");
-    const googleEmail = MOCK_GOOGLE_PROFILE.email; // mock Google login
-    assertFree("google", googleEmail, current);
-    if (current.phone) saveLinkedPhone([identityKey({ method: "google", value: googleEmail })], current.phone);
-    applySession({ ...current, googleEmail, email: current.email || googleEmail });
-  };
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)); // stands in for the member service
 
   const logout = () => {
     setUser(null);
-    account = {};
     session = undefined;
     if (!isServer) {
       try {
@@ -503,27 +352,26 @@ export function AuthProvider(props: { children: JSX.Element }) {
   };
 
   const updateProfile: AuthContextValue["updateProfile"] = async (patch) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    const next = { ...readProfile(account.accountKey), ...patch };
-    try {
-      if (account.accountKey) writeProfiles({ ...readProfiles(), [account.accountKey]: next });
-      else localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
-    } catch {}
-    setUser((u) => (u ? { ...u, ...next } : u));
+    await wait(500);
+    const key = session?.accountKey;
+    if (key) saveAccount(key, patch);
+    else {
+      try {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...readAccount(undefined), ...patch }));
+      } catch {}
+    }
+    setUser((u) => (u ? { ...u, ...patch } : u));
     const u = user();
     if (u && ("birthDate" in patch || "gender" in patch)) {
-      recordMemberProfile({ crmMemberId: account.crmMemberId, phone: u.phone, email: u.email }, {
+      recordMemberProfile({ crmMemberId: session?.crmMemberId, phone: u.phone, email: u.email }, {
         ...("birthDate" in patch && { birthDate: patch.birthDate ?? "" }), // cleared on the profile page → cleared in Admin too
         ...("gender" in patch && { gender: patch.gender }),
       });
     }
   };
 
-  // `createDialogOpenState` (not a plain signal) — this modal is controlled
-  // externally (a plain button calls `openAuthModal()`, not Kobalte's own
-  // `<Dialog.Trigger>`), so Kobalte has no trigger reference to restore
-  // focus to on close; this utility remembers `document.activeElement` at
-  // open time and restores it, same as CartDrawer/MobileMenu already do.
+  // `createDialogOpenState` (not a plain signal): the modal is opened by plain buttons, so this remembers the
+  // focused element at open time and restores it on close, same as CartDrawer/MobileMenu.
   const [authModalOpen, setAuthModalOpen] = createDialogOpenState();
 
   return (
@@ -534,12 +382,13 @@ export function AuthProvider(props: { children: JSX.Element }) {
         login,
         logout,
         updateProfile,
-        linkPhone,
-        checkPhone,
-        changePhone,
-        proveLine,
-        linkLine,
-        linkGoogle,
+        checkPhone: async (phone) => (await wait(600), checkFor("phone", phone)),
+        linkPhone: async (phone) => (await wait(600), attach("phone", phone)),
+        proveLine: async (id) => (await wait(600), id), // mock LINE Login: the account picked on its page
+        checkLine: async (id) => (await wait(400), checkFor("line", id)),
+        linkLine: async (id) => (await wait(600), attach("line", id)),
+        checkEmail: async (email) => (await wait(600), checkFor("email", email.trim().toLowerCase())),
+        linkEmail: async (email) => (await wait(600), attach("email", email.trim().toLowerCase())),
         isAuthModalOpen: authModalOpen,
         openAuthModal: () => setAuthModalOpen(true),
         closeAuthModal: () => setAuthModalOpen(false),
@@ -555,3 +404,5 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }
+
+export type { CrmMember };

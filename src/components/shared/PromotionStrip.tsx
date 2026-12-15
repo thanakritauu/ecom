@@ -1,4 +1,5 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { signInLabel } from "~/lib/signInLabel";
 import { useNavigate } from "@solidjs/router";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { useAuth } from "~/lib/auth";
@@ -204,13 +205,13 @@ function MemberBadge() {
   return (
     <DropdownMenu open={open()} onOpenChange={onOpenChange} modal={false} placement="bottom-end" gutter={6}>
       <DropdownMenu.Trigger
-        aria-label={`บัญชีของฉัน ${auth.user()?.name ?? ""} มี ${coins()}`}
+        aria-label={`บัญชีของฉัน ${auth.user() ? signInLabel(auth.user()!) : ""} มี ${coins()}`}
         onPointerEnter={hoverIn}
         onPointerLeave={hoverOut}
         onPointerDown={(e: PointerEvent) => (keepOpen = e.pointerType === "mouse" && open() && hoverOpened)}
         class="group flex shrink-0 items-center gap-2 whitespace-nowrap rounded-pill border border-surface-gray bg-white py-0.5 pl-3 pr-1.5 text-sm font-medium text-ink shadow-card outline-none focus-visible:ring-2 focus-visible:ring-brand-pink"
       >
-        <span class="max-w-[160px] truncate">{auth.user()?.name}</span>
+        <span class="max-w-[200px] truncate">{auth.user() ? signInLabel(auth.user()!) : ""}</span>
         <span aria-hidden="true" class="text-ink-placeholder">|</span>
         {/* Coin mark sits with the balance it belongs to: "name | [C] 3,500 คะแนน". */}
         <span class="flex shrink-0 items-center gap-1">

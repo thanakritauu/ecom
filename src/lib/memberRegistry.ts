@@ -1,3 +1,4 @@
+import { requestCordyMerge } from "./cordy";
 import { isServer } from "solid-js/web";
 import { assignCustomerNumbers, buildMockCustomers, getCustomerCode, nextCustomerNo, normalizeCustomer, type Customer, type SignupMethod } from "./adminCustomers";
 import { crmMemberById, todayThaiLabel, type CrmMember, type SignInIdentity } from "./crm";
@@ -133,6 +134,12 @@ export function recordMemberProfile(member: { crmMemberId?: string; phone: strin
   } catch {}
 }
 
+/** A Customer record by id (the storefront account remembers which record is its own). */
+export function customerById(id: string | undefined): Customer | undefined {
+  if (isServer || !id) return undefined;
+  return readCustomers().find((c) => c.id === id);
+}
+
 /** The member's Customer record, matched the same way as sign-in (CRM id, then phone, then email). */
 export function findMemberRecord(member: { crmMemberId?: string; phone: string; email: string }): Customer | undefined {
   if (isServer) return undefined;
@@ -157,6 +164,8 @@ export type MemberMergeLog = {
   dropped: { id?: string; code?: string; name: string; phone: string; email?: string; crmMemberId?: string; points: number };
   pointsAfter: number;
   ordersMoved: number;
+  /** The Request Merge Customer sent to Cordy for this merge. */
+  cordyRequestId?: string;
 };
 const MERGE_LOG_KEY = "charmiss:admin:customer-merges";
 
@@ -213,18 +222,28 @@ export function mergeMemberRecords(
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list.filter((c) => c.id !== drop?.id).map((c) => (c.id === keep.id ? merged : c))));
   } catch {}
   if (log) {
+    const kept = { id: keep.id, code: codeOf(keep), name: fullName(merged), phone: merged.phone, points: log.keptPointsBefore };
+    const dropped: MemberMergeLog["dropped"] = drop
+      ? { id: drop.id, code: codeOf(drop), name: fullName(drop), phone: drop.phone, email: drop.email, crmMemberId: drop.crmMemberId, points: (merged.loyaltyPoints ?? 0) - log.keptPointsBefore }
+      : (log.droppedFallback ?? { name: "", phone: "", points: 0 });
+    const cordyRequestId = requestCordyMerge({
+      keep: { customerCode: kept.code, crmMemberId: keep.crmMemberId, phone: kept.phone },
+      merge: { customerCode: dropped.code, crmMemberId: dropped.crmMemberId, phone: dropped.phone, email: dropped.email },
+      points: { kept: log.keptPointsBefore, merged: dropped.points, total: merged.loyaltyPoints ?? 0 },
+      by: log.by,
+      verifiedBy: log.how,
+    });
     appendMergeLog({
       id: `merge-${Date.now()}`,
       at: new Date().toISOString(),
       by: log.by,
       how: log.how,
       reason: log.reason,
-      kept: { id: keep.id, code: codeOf(keep), name: fullName(merged), phone: merged.phone, points: log.keptPointsBefore },
-      dropped: drop
-        ? { id: drop.id, code: codeOf(drop), name: fullName(drop), phone: drop.phone, email: drop.email, crmMemberId: drop.crmMemberId, points: (merged.loyaltyPoints ?? 0) - log.keptPointsBefore }
-        : (log.droppedFallback ?? { name: "", phone: "", points: 0 }),
+      kept,
+      dropped,
       pointsAfter: merged.loyaltyPoints ?? 0,
       ordersMoved,
+      cordyRequestId,
     });
   }
   announceMemberMerged();

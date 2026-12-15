@@ -1,6 +1,6 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createSignal, onCleanup, Show } from "solid-js";
-import { PhoneTakenError, useAuth, type PhoneProof } from "~/lib/auth";
+import { useAuth } from "~/lib/auth";
 import { AccountMergeStep, createMergeFlow } from "../shared/AccountMergeStep";
 import { pushToast } from "~/lib/toast";
 import { formatThaiPhone, isThaiMobile, thaiPhoneError, toStoredThaiPhone } from "~/lib/validators";
@@ -13,10 +13,8 @@ import { PhoneField } from "../shared/PhoneField";
 const RESEND_SECONDS = 60;
 
 /**
- * "เปลี่ยนเบอร์" on the profile. Charmiss Club points belong to the LINE account and the phone number,
- * so a new number is only saved after an OTP to it (prototype: any 6 digits), and never one that
- * another member already holds without the member's OK: a number on another web account offers to
- * merge the two ("พบบัญชีเดิมของคุณ"), same step as the Login popup's.
+ * "เชื่อมเบอร์โทรศัพท์" on the profile: an OTP to the number (prototype: any 6 digits), then the confirm modal with the
+ * points of the account that number has ("ยืนยันการรวมบัญชี"), then it is linked. Once added it can't be changed.
  */
 export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const auth = useAuth();
@@ -80,17 +78,16 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
   };
 
   // Saves the number (joining / merging as `checkPhone` said) and says what happened.
-  const save = async (proof: PhoneProof) => {
-    const res = await auth.changePhone(toStoredThaiPhone(phone()), proof);
-    if (res.member === "merged") pushToast("รวมบัญชีเรียบร้อย", "success", `คะแนนรวม ${(auth.user()?.coinBalance ?? 0).toLocaleString("th-TH")} คะแนน`);
-    else pushToast(current() ? "เปลี่ยนเบอร์โทรศัพท์แล้ว" : "เพิ่มเบอร์โทรศัพท์แล้ว", "success", "คะแนน Charmiss Club อยู่กับเบอร์นี้");
+  const save = async () => {
+    const res = await auth.linkPhone(toStoredThaiPhone(phone()));
+    pushToast("เชื่อมเบอร์โทรศัพท์แล้ว", "success", res.member === "merged" ? `รวมคะแนนแล้ว คะแนนรวม ${(auth.user()?.coinBalance ?? 0).toLocaleString("th-TH")} คะแนน` : undefined);
     close();
   };
   const mergeFlow = createMergeFlow({
-    phone: () => toStoredThaiPhone(phone()),
+    check: () => auth.checkPhone(toStoredThaiPhone(phone())),
     save,
-    failed: (err) => {
-      setFormError(err instanceof PhoneTakenError ? "เบอร์นี้ผูกกับสมาชิกคนอื่นแล้ว กรุณาใช้เบอร์อื่น" : "เปลี่ยนเบอร์ไม่สำเร็จ กรุณาลองอีกครั้ง");
+    failed: () => {
+      setFormError("เชื่อมเบอร์โทรศัพท์ไม่สำเร็จ กรุณาลองอีกครั้ง");
       mergeFlow.reset();
       setStep("phone");
     },
@@ -130,7 +127,7 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
             </Dialog.CloseButton>
 
             <Show when={step() === "merge" && mergeFlow.check()}>
-              <AccountMergeStep flow={mergeFlow} onUseOther={useOther} />
+              {(check) => <AccountMergeStep check={check()} busy={mergeFlow.busy()} onConfirm={() => void mergeFlow.confirm()} onCancel={useOther} />}
             </Show>
             <Show
               when={step() === "otp"}
@@ -139,9 +136,9 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
                 <>
                   <div class="mt-4 flex flex-col items-center gap-2 text-center">
                     <Dialog.Title as="h2" class="text-2xl font-semibold text-ink">
-                      {current() ? "เปลี่ยนเบอร์โทรศัพท์" : "เพิ่มเบอร์โทรศัพท์"}
+                      เชื่อมเบอร์โทรศัพท์
                     </Dialog.Title>
-                    <Dialog.Description class="text-base text-ink-gray">คะแนน Charmiss Club ผูกกับเบอร์นี้ ยืนยันเบอร์ด้วยรหัส OTP</Dialog.Description>
+                    <Dialog.Description class="text-base text-ink-gray">ยืนยันเบอร์ด้วยรหัส OTP</Dialog.Description>
                   </div>
 
                   <Show when={formError()}>
@@ -151,13 +148,8 @@ export function ChangePhoneDialog(props: { open: boolean; onOpenChange: (open: b
                   </Show>
 
                   <form onSubmit={requestOtp} novalidate class="flex w-full flex-col gap-2">
-                    <Show when={current()}>
-                      <p class="text-sm text-ink-gray">
-                        เบอร์ปัจจุบัน <span class="font-medium text-ink">+66 {formatThaiPhone(current())}</span>
-                      </p>
-                    </Show>
                     <label for="change-phone-number" class="text-base font-medium text-ink">
-                      {current() ? "เบอร์โทรศัพท์ใหม่" : "เบอร์โทรศัพท์"}
+                      เบอร์โทรศัพท์
                     </label>
                     <PhoneField id="change-phone-number" size="lg" value={phone()} onValue={setPhone} error={phoneError()} />
                     <button

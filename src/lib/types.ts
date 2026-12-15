@@ -125,8 +125,13 @@ export type User = {
   lineUserId?: string;
   /** Which member account this is across sign-ins (CRM member id, else `phone:<digits>`). Set while signed in. */
   accountKey?: string;
-  /** The Google account linked to this member (its email), if they signed in with or linked Google. */
+  /**
+   * The member's verified email: the Google account they signed in with, or an email they linked on the profile
+   * after an OTP to it ("เชื่อมบัญชี Email"). Either leads to this account.
+   */
   googleEmail?: string;
+  /** How this session signed in. That channel is locked on the profile (shown, never changed or linked again). */
+  signInMethod?: "phone" | "email" | "line" | "google";
 };
 
 /**

@@ -39,7 +39,13 @@ export function OtpCodeInput(props: { id: string; value: string; onInput: (digit
           onInput={(e) => props.onInput(e.currentTarget.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
           aria-invalid={!!props.error}
           aria-describedby={props.error ? `${props.id}-error` : undefined}
-          class="absolute inset-0 size-full cursor-text opacity-0"
+          // A tap on any box types at the end (the next empty box), not mid-code. 16px so phones don't zoom in.
+          onFocus={(e) => {
+            const el = e.currentTarget;
+            requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length));
+          }}
+          onPointerUp={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+          class="absolute inset-0 z-10 size-full cursor-text text-base caret-transparent opacity-0"
         />
       </label>
       <div class="-mt-4 w-full empty:hidden">
