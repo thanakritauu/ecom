@@ -11,10 +11,9 @@ function splitDuration(ms: number) {
   };
 }
 
-/** A day or more left: "2 วัน" : hh : mm : ss. Under a day: hh : mm : ss. */
-function slots(p: ReturnType<typeof splitDuration>): string[] {
-  const hms = [pad(p.h), pad(p.m), pad(p.s)];
-  return p.d > 0 ? [`${p.d} วัน`, ...hms] : hms;
+/** A day or more left: "2 วัน" then hh : mm : ss (no colon after the days). Under a day: hh : mm : ss. */
+function slots(p: ReturnType<typeof splitDuration>): { days?: string; hms: string[] } {
+  return { days: p.d > 0 ? `${p.d} วัน` : undefined, hms: [pad(p.h), pad(p.m), pad(p.s)] };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -36,7 +35,7 @@ export function createCountdown(endsAt: () => number) {
 }
 
 /**
- * Countdown: "N วัน" : HH : MM : SS from a day out, HH : MM : SS under a day. `full` is the Flash Sale section banner;
+ * Countdown: "N วัน" HH : MM : SS from a day out, HH : MM : SS under a day. `full` is the Flash Sale section banner;
  * `bar` / `bar-lg` are the black-box digits inside `FlashSaleBar` (Figma
  * 546:2711 — Product Card and PDP respectively). `bar` scales with the
  * FlashSaleBar's container width (Figma size from 200px up).
@@ -50,14 +49,17 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
     const lg = size === "bar-lg";
     return (
       <div
-        class={`flex shrink-0 items-center ${lg ? "gap-1" : "gap-0.5 [@container(max-width:149px)]:gap-px"}`}
+        class={`flex shrink-0 items-center ${lg ? "gap-1" : "gap-0.5 [@container(max-width:149px)]:gap-px [@container(min-width:200px)]:gap-1"}`}
         role="timer"
         aria-live="off"
       >
         <Show when={props.label}>
           <span class="sr-only">{props.label}</span>
         </Show>
-        <Index each={view()}>
+        <Show when={view().days}>
+          {(days) => <BarDays value={days()} lg={lg} />}
+        </Show>
+        <Index each={view().hms}>
           {(value, i) => (
             <>
               <Show when={i > 0}>
@@ -77,7 +79,10 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
         <span class="text-sm text-white">{props.label}</span>
       </Show>
       <div class="flex items-center gap-1 sm:gap-1.5 lg:gap-[7px]">
-        <Index each={view()}>
+        <Show when={view().days}>
+          {(days) => <TimeBox value={days()} />}
+        </Show>
+        <Index each={view().hms}>
           {(value, i) => (
             <>
               <Show when={i > 0}>
@@ -105,14 +110,27 @@ function Colon() {
   return <span class="text-base font-bold leading-[normal] text-white sm:text-xl lg:text-[23.6px]">:</span>;
 }
 
-/** Plain white text on the bar (no black boxes), same size steps as the "สิ้นสุดใน" label. */
+/** Black-box digits on the bar (Figma 546:2711), Medium weight; scales with the bar's width. */
 function BarBox(props: { value: string; lg?: boolean }) {
   return (
     <span
-      class={`whitespace-nowrap font-medium tabular-nums text-white ${
+      class={`flex items-center justify-center whitespace-nowrap rounded bg-black font-medium tabular-nums text-white ${
         props.lg
-          ? "text-base"
-          : "text-[9px] [@container(min-width:170px)]:text-[10px] [@container(min-width:200px)]:text-xs"
+          ? "min-w-[34px] px-2 py-1 text-base leading-[17px]"
+          : "min-w-[16px] px-0.5 py-px text-[9px] leading-[13px] [@container(min-width:170px)]:min-w-[21px] [@container(min-width:170px)]:px-1 [@container(min-width:170px)]:text-[10px] [@container(min-width:170px)]:leading-[15px] [@container(min-width:200px)]:min-w-[27px] [@container(min-width:200px)]:px-1.5 [@container(min-width:200px)]:py-0.5 [@container(min-width:200px)]:text-xs [@container(min-width:200px)]:leading-[17px]"
+      }`}
+    >
+      {props.value}
+    </span>
+  );
+}
+
+/** "2 วัน" as plain white text before the boxes, same size as the "สิ้นสุดใน" label. */
+function BarDays(props: { value: string; lg?: boolean }) {
+  return (
+    <span
+      class={`whitespace-nowrap font-medium text-white ${
+        props.lg ? "mr-1 text-base" : "mr-0.5 text-[9px] [@container(min-width:170px)]:text-[10px] [@container(min-width:200px)]:text-xs"
       }`}
     >
       {props.value}
