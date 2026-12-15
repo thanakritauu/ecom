@@ -80,7 +80,9 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
       </Show>
       <div class="flex items-center gap-1 sm:gap-1.5 lg:gap-[7px]">
         <Show when={view().days}>
-          {(days) => <TimeBox value={days()} />}
+          {(days) => (
+            <span class="mr-1 whitespace-nowrap text-lg font-bold leading-[normal] text-white sm:mr-1.5 sm:text-[22px] lg:text-[26px]">{days()}</span>
+          )}
         </Show>
         <Index each={view().hms}>
           {(value, i) => (
