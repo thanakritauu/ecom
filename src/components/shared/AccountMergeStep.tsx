@@ -57,7 +57,7 @@ export function AccountMergeStep(props: { check: MergeCheck; busy: boolean; onCo
   // Same layout, type sizes and colours as the welcome-back popup in AuthModal (the DSL reference for this modal).
   return (
     <div class="flex w-full flex-col items-center gap-5 text-center">
-      <img src={coinMark} alt="" class="size-12" />
+      <img src={coinMark} alt="" class="size-16" />
       <div class="flex flex-col gap-1">
         <Dialog.Title as="h2" class="text-2xl font-semibold text-ink">
           ยืนยันการรวมบัญชี

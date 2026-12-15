@@ -537,7 +537,7 @@ export function AuthModal() {
               <Match when={step() === "welcome-back" && result()}>
                 {(res) => (
                   <div class="flex w-full flex-col items-center gap-5 text-center" role="status">
-                    <img src={coinMark} alt="" class="size-20" />
+                    <img src={coinMark} alt="" class="size-16" />
                     <div class="flex flex-col gap-1">
                       <Dialog.Title as="h1" class="text-2xl font-semibold text-ink">
                         {res().member === "merged" ? "รวมบัญชีเรียบร้อย" : "ยินดีต้อนรับกลับสู่ Charmiss Club"}
