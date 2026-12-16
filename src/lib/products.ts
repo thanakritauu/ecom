@@ -605,10 +605,13 @@ for (const product of allProducts) {
  * "nothing yet" state next to products that have both (no stars, no "ขายแล้ว").
  */
 export const NO_ACTIVITY_PRODUCT_IDS: ReadonlySet<string> = new Set(["flash-4", "flash-8", "new-2", "new-4"]);
+/** Demo: sold but not reviewed yet, so the card shows "ขายแล้ว" without stars. */
+export const NO_REVIEW_PRODUCT_IDS: ReadonlySet<string> = new Set(["flash-6", "new-6"]);
 for (const product of allProducts) {
-  if (!NO_ACTIVITY_PRODUCT_IDS.has(product.id)) continue;
+  const noActivity = NO_ACTIVITY_PRODUCT_IDS.has(product.id);
+  if (!noActivity && !NO_REVIEW_PRODUCT_IDS.has(product.id)) continue;
   product.rating = undefined;
-  product.soldCount = undefined;
+  if (noActivity) product.soldCount = undefined;
   product.reviewCount = undefined;
   product.ratingBreakdown = undefined;
   product.reviews = [];
