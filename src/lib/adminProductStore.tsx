@@ -1,6 +1,6 @@
 import { createContext, createSignal, onMount, useContext, type JSX } from "solid-js";
 import { isServer } from "solid-js/web";
-import { allProducts, flashSaleRoundEndsAt, getDiscountPercent } from "./products";
+import { allProducts, flashSaleRoundEndsAt, getDiscountPercent, NO_ACTIVITY_PRODUCT_IDS } from "./products";
 import type { Product, ProductVariant } from "./types";
 import { normalizeMedia, type MediaValue } from "./media";
 import { isRichTextEmpty } from "./richText";
@@ -379,7 +379,7 @@ export const PRODUCTS_CHANGED_EVENT = "charmiss:products-changed";
  * purpose stays as Admin left it.
  */
 const SEED_VERSION_KEY = "charmiss:admin:products:seed-version";
-const SEED_VERSION = 12;
+const SEED_VERSION = 13;
 let nextId = 1000;
 
 function persist(products: AdminProduct[]) {
@@ -416,6 +416,14 @@ function migrateSeedFields(list: LegacyFlashProduct[], fromVersion: number): Leg
     const next = { ...p };
     // v12 — seed products saved without a stock number get the seed's (see `SEED_STOCK_ROTATION`).
     if (fromVersion < 12 && next.stockLeft === undefined) next.stockLeft = seedStockOf(seed, seedIndex.get(p.id) ?? 0);
+    // v13 — demo products with no sales or reviews yet (`NO_ACTIVITY_PRODUCT_IDS`) take the seed's empty values.
+    if (fromVersion < 13 && NO_ACTIVITY_PRODUCT_IDS.has(p.id)) {
+      next.rating = undefined;
+      next.soldCount = undefined;
+      next.reviewCount = undefined;
+      next.ratingBreakdown = undefined;
+      next.reviews = [];
+    }
     if (fromVersion < 2) {
       for (const key of SEED_BACKFILL_FIELDS) {
         if (next[key] === undefined && seed[key] !== undefined) next[key] = seed[key];

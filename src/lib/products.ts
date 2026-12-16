@@ -601,6 +601,20 @@ for (const product of allProducts) {
 }
 
 /**
+ * Demo: products with no sales and no reviews yet, so cards and the PDP show the
+ * "nothing yet" state next to products that have both (no stars, no "ขายแล้ว").
+ */
+export const NO_ACTIVITY_PRODUCT_IDS: ReadonlySet<string> = new Set(["flash-4", "flash-8", "new-2", "new-4"]);
+for (const product of allProducts) {
+  if (!NO_ACTIVITY_PRODUCT_IDS.has(product.id)) continue;
+  product.rating = undefined;
+  product.soldCount = undefined;
+  product.reviewCount = undefined;
+  product.ratingBreakdown = undefined;
+  product.reviews = [];
+}
+
+/**
  * Architecture Cleanup & Source of Truth — `adminProductStore.tsx`'s
  * baseline seeds every `AdminProduct` straight off these five arrays
  * (flattened into `allProducts`), which is the only place group membership

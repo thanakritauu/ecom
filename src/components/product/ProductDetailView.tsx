@@ -1,3 +1,4 @@
+import { shownRating, shownSold } from "~/components/shared/ProductMeta";
 import { createMemo, createSignal, Show, For } from "solid-js";
 import { A } from "@solidjs/router";
 import { Header } from "~/components/shared/Header";
@@ -127,24 +128,32 @@ export function ProductDetailView(props: { product: Product; forceOutOfStock?: b
             </div>
 
             <div class="flex flex-col gap-6 lg:w-1/2">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="flex items-center gap-1 text-sm text-ink-gray">
-                  <img src={starGold} alt="" class="size-5" />
-                  {props.product.rating?.toFixed(1) ?? "-"}/5
-                </span>
-                <Show when={props.product.reviewCount}>
-                  <a href="#reviews-heading" class="text-sm text-ink-gray underline-offset-2 hover:underline">
-                    {props.product.reviewCount!.toLocaleString("th-TH")} รีวิว
-                  </a>
-                </Show>
-                <Show when={props.product.soldCount}>
-                  <span class="text-sm text-ink-gray">ขายแล้ว {props.product.soldCount!.toLocaleString("th-TH")} ชิ้น</span>
-                </Show>
-                {/* Only the out-of-stock state gets a badge; in stock needs no label (owner removed "พร้อมส่ง"). */}
-                <Show when={outOfStock()}>
-                  <span class="rounded-pill bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger-strong">สินค้าหมด</span>
-                </Show>
-              </div>
+              {/* Same rule as the card: stars + review count only with reviews, "ขายแล้ว" only with sales.
+                  The row is left out when it has nothing, so it adds no gap. */}
+              <Show when={shownRating(props.product) || shownSold(props.product) || outOfStock()}>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Show when={shownRating(props.product)}>
+                    {(r) => (
+                      <>
+                        <span class="flex items-center gap-1 text-sm text-ink-gray">
+                          <img src={starGold} alt="" class="size-5" />
+                          {r().toFixed(1)}/5
+                        </span>
+                        <a href="#reviews-heading" class="text-sm text-ink-gray underline-offset-2 lg:hover:underline">
+                          {(props.product.reviewCount ?? props.product.reviews?.length ?? 0).toLocaleString("th-TH")} รีวิว
+                        </a>
+                      </>
+                    )}
+                  </Show>
+                  <Show when={shownSold(props.product)}>
+                    {(n) => <span class="text-sm text-ink-gray">ขายแล้ว {n().toLocaleString("th-TH")} ชิ้น</span>}
+                  </Show>
+                  {/* Only the out-of-stock state gets a badge; in stock needs no label (owner removed "พร้อมส่ง"). */}
+                  <Show when={outOfStock()}>
+                    <span class="rounded-pill bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger-strong">สินค้าหมด</span>
+                  </Show>
+                </div>
+              </Show>
 
               <PromotionBadges product={props.product} variant="pdp" class="-mb-2" />
               <h1 class="text-2xl font-bold text-ink lg:text-[28px] lg:leading-[1.4]">{props.product.name}</h1>

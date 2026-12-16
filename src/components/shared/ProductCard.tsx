@@ -344,7 +344,7 @@ export function ProductCard(props: {
 
             <ShadeSelector />
 
-            <ProductMeta rating={props.product.rating} soldCount={props.product.soldCount} />
+            <ProductMeta product={props.product} />
 
             {/* Stock bar + CTA are pinned to the card's bottom together, so the bar sits at the same height on every
                 card in a row whether or not that card has a shade row above it. */}
@@ -378,7 +378,7 @@ export function ProductCard(props: {
             <PriceDisplay price={props.product.price} compareAtPrice={props.product.compareAtPrice} size="card" />
           </A>
 
-          <ProductMeta rating={props.product.rating} soldCount={props.product.soldCount} />
+          <ProductMeta product={props.product} />
 
           <ShadeSelector compact />
 

@@ -164,7 +164,7 @@ export default function AdminComponentPreviewPage() {
             <div class="flex flex-wrap items-center gap-6">
               <Show when={p().discountPercent}>{(pct) => <Badge tone="red">-{pct()}%</Badge>}</Show>
               <PriceDisplay price={p().price} compareAtPrice={p().compareAtPrice} />
-              <ProductMeta rating={p().rating} soldCount={p().soldCount} />
+              <ProductMeta product={p()} />
             </div>
           )}
         </Show>
