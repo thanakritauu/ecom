@@ -20,22 +20,22 @@ export function FlashSaleBar(props: { endsAt: number; size?: "card" | "lg"; clas
       <div
         class={`flex items-center justify-between ${
           lg()
-            ? "gap-2 p-3 sm:p-4"
-            : "gap-1 px-1 py-1 [@container(min-width:170px)]:px-1.5 [@container(min-width:170px)]:py-1.5 [@container(min-width:200px)]:p-2"
+            ? "gap-2 p-3 sm:p-4 [@container(max-width:359px)]:gap-1 [@container(max-width:359px)]:p-2.5"
+            : "gap-1 px-1 py-1 [@container(max-width:149px)]:gap-0.5 [@container(max-width:149px)]:px-0.5 [@container(max-width:121px)]:gap-px [@container(min-width:174px)]:px-1.5 [@container(min-width:174px)]:py-1.5 [@container(min-width:232px)]:p-2"
         }`}
       >
         <span class="sr-only">Flash Sale</span>
-        <span class={`flex min-w-0 items-center ${lg() ? "gap-1.5" : "gap-0.5 [@container(min-width:200px)]:gap-1"}`}>
+        <span class={`flex shrink-0 items-center ${lg() ? "gap-1.5 [@container(max-width:359px)]:gap-1" : "gap-0.5 [@container(min-width:232px)]:gap-1"}`}>
           <img
             src={flashSaleBolt}
             alt=""
             width="11"
             height="16"
-            class={`w-auto shrink-0 ${lg() ? "h-5" : "h-3 [@container(min-width:200px)]:h-4"}`}
+            class={`w-auto shrink-0 ${lg() ? "h-5 [@container(max-width:359px)]:h-4" : "h-3 [@container(max-width:149px)]:h-2.5 [@container(max-width:121px)]:h-2 [@container(min-width:232px)]:h-4"}`}
           />
           <span
             class={`whitespace-nowrap text-white ${
-              lg() ? "text-base" : "text-[9px] [@container(min-width:170px)]:text-[10px] [@container(min-width:200px)]:text-xs"
+              lg() ? "text-base [@container(max-width:359px)]:text-sm" : "text-[9px] [@container(max-width:149px)]:text-[8px] [@container(max-width:121px)]:text-[7px] [@container(min-width:174px)]:text-[10px] [@container(min-width:232px)]:text-xs"
             }`}
           >
             สิ้นสุดใน

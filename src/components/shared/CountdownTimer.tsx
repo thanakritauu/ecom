@@ -11,9 +11,9 @@ function splitDuration(ms: number) {
   };
 }
 
-/** A day or more left: "2 วัน" then hh : mm : ss (no colon after the days). Under a day: hh : mm : ss. */
+/** A day or more left: [2] วัน then hh : mm : ss (no colon after วัน). Under a day: hh : mm : ss. */
 function slots(p: ReturnType<typeof splitDuration>): { days?: string; hms: string[] } {
-  return { days: p.d > 0 ? `${p.d} วัน` : undefined, hms: [pad(p.h), pad(p.m), pad(p.s)] };
+  return { days: p.d > 0 ? String(p.d) : undefined, hms: [pad(p.h), pad(p.m), pad(p.s)] };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -49,7 +49,7 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
     const lg = size === "bar-lg";
     return (
       <div
-        class={`flex shrink-0 items-center ${lg ? "gap-1" : "gap-0.5 [@container(max-width:149px)]:gap-px [@container(min-width:200px)]:gap-1"}`}
+        class={`flex shrink-0 items-center ${lg ? "gap-1 [@container(max-width:359px)]:gap-0.5" : "gap-0.5 [@container(max-width:149px)]:gap-px [@container(min-width:232px)]:gap-1"}`}
         role="timer"
         aria-live="off"
       >
@@ -78,10 +78,13 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
       <Show when={props.label}>
         <span class="text-sm text-white">{props.label}</span>
       </Show>
-      <div class="flex items-center gap-1 sm:gap-1.5 lg:gap-[7px]">
+      <div class="flex items-center gap-1 max-[429px]:gap-0.5 sm:gap-1.5 lg:gap-[7px]">
         <Show when={view().days}>
           {(days) => (
-            <span class="mr-1 whitespace-nowrap text-lg font-bold leading-[normal] text-white sm:mr-1.5 sm:text-[22px] lg:text-[26px]">{days()}</span>
+            <>
+              <TimeBox value={days()} />
+              <span class="mx-0.5 whitespace-nowrap text-base font-bold leading-[normal] text-white max-[429px]:text-sm sm:mx-1 sm:text-xl lg:text-[23.6px]">วัน</span>
+            </>
           )}
         </Show>
         <Index each={view().hms}>
@@ -102,14 +105,14 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
 /** Figma 124:6410 — black box, 43px tall, 12px × 6px padding, 8.7px radius, 23.6px Bold digits. */
 function TimeBox(props: { value: string }) {
   return (
-    <div class="flex h-8 items-center justify-center whitespace-nowrap rounded-md bg-black px-2 text-base font-bold tabular-nums leading-[normal] text-white sm:h-9 sm:rounded-lg sm:px-2.5 sm:text-xl lg:h-[43px] lg:rounded-[8.7px] lg:px-3 lg:text-[23.6px]">
+    <div class="flex h-8 items-center justify-center whitespace-nowrap rounded-md bg-black px-2 text-base font-bold max-[429px]:h-7 max-[429px]:min-w-[26px] max-[429px]:px-1 max-[429px]:text-sm tabular-nums leading-[normal] text-white sm:h-9 sm:rounded-lg sm:px-2.5 sm:text-xl lg:h-[43px] lg:rounded-[8.7px] lg:px-3 lg:text-[23.6px]">
       {props.value}
     </div>
   );
 }
 
 function Colon() {
-  return <span class="text-base font-bold leading-[normal] text-white sm:text-xl lg:text-[23.6px]">:</span>;
+  return <span class="text-base font-bold leading-[normal] text-white max-[429px]:text-sm sm:text-xl lg:text-[23.6px]">:</span>;
 }
 
 /** Black-box digits on the bar (Figma 546:2711), Medium weight; scales with the bar's width. */
@@ -118,8 +121,8 @@ function BarBox(props: { value: string; lg?: boolean }) {
     <span
       class={`flex items-center justify-center whitespace-nowrap rounded bg-black font-medium tabular-nums text-white ${
         props.lg
-          ? "min-w-[34px] px-2 py-1 text-base leading-[17px]"
-          : "min-w-[16px] px-0.5 py-px text-[9px] leading-[13px] [@container(min-width:170px)]:min-w-[21px] [@container(min-width:170px)]:px-1 [@container(min-width:170px)]:text-[10px] [@container(min-width:170px)]:leading-[15px] [@container(min-width:200px)]:min-w-[27px] [@container(min-width:200px)]:px-1.5 [@container(min-width:200px)]:py-0.5 [@container(min-width:200px)]:text-xs [@container(min-width:200px)]:leading-[17px]"
+          ? "min-w-[34px] px-2 py-1 text-base leading-[17px] [@container(max-width:359px)]:min-w-[28px] [@container(max-width:359px)]:px-1.5 [@container(max-width:359px)]:text-sm"
+          : "min-w-[16px] px-0.5 py-px text-[9px] leading-[13px] [@container(max-width:149px)]:min-w-[14px] [@container(max-width:121px)]:min-w-[12px] [@container(max-width:149px)]:px-px [@container(max-width:149px)]:text-[8px] [@container(max-width:121px)]:text-[7px] [@container(max-width:149px)]:leading-[12px] [@container(max-width:121px)]:leading-[10px] [@container(min-width:174px)]:min-w-[21px] [@container(min-width:174px)]:px-1 [@container(min-width:174px)]:text-[10px] [@container(min-width:174px)]:leading-[15px] [@container(min-width:232px)]:min-w-[27px] [@container(min-width:232px)]:px-1.5 [@container(min-width:232px)]:py-0.5 [@container(min-width:232px)]:text-xs [@container(min-width:232px)]:leading-[17px]"
       }`}
     >
       {props.value}
@@ -127,23 +130,26 @@ function BarBox(props: { value: string; lg?: boolean }) {
   );
 }
 
-/** "2 วัน" as plain white text before the boxes, same size as the "สิ้นสุดใน" label. */
+/** The day count in a black box, then "วัน" as plain white text at the colon's size. */
 function BarDays(props: { value: string; lg?: boolean }) {
   return (
-    <span
-      class={`whitespace-nowrap font-medium text-white ${
-        props.lg ? "mr-1 text-base" : "mr-0.5 text-[9px] [@container(min-width:170px)]:text-[10px] [@container(min-width:200px)]:text-xs"
-      }`}
-    >
-      {props.value}
-    </span>
+    <>
+      <BarBox value={props.value} lg={props.lg} />
+      <span
+        class={`whitespace-nowrap font-medium text-white ${
+          props.lg ? "mx-0.5 text-base [@container(max-width:359px)]:text-sm" : "mx-px text-[9px] [@container(max-width:149px)]:mx-0 [@container(max-width:149px)]:text-[8px] [@container(max-width:121px)]:text-[7px] [@container(min-width:174px)]:text-[10px] [@container(min-width:232px)]:mx-0.5 [@container(min-width:232px)]:text-xs"
+        }`}
+      >
+        วัน
+      </span>
+    </>
   );
 }
 
 function BarColon(props: { lg?: boolean }) {
   return (
     <span
-      class={`font-medium text-white ${props.lg ? "text-base" : "text-[9px] [@container(min-width:170px)]:text-[10px] [@container(min-width:200px)]:text-xs"}`}
+      class={`font-medium text-white ${props.lg ? "text-base [@container(max-width:359px)]:text-sm" : "text-[9px] [@container(max-width:149px)]:text-[8px] [@container(max-width:121px)]:text-[7px] [@container(min-width:174px)]:text-[10px] [@container(min-width:232px)]:text-xs"}`}
       aria-hidden="true"
     >
       :

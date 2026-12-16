@@ -41,14 +41,14 @@ export function FlashSaleSection() {
         </div>
 
         <Container width="wide" class="relative flex flex-col gap-5 sm:gap-6 lg:gap-8">
-          {/* One centred row at every size (scaled down); wraps only on screens narrower than ~360px. */}
-          <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 lg:gap-4">
+          {/* One centred row at every size: scaled down further under 430px so it still fits at 320px. */}
+          <div class="flex items-center justify-center gap-2 max-[429px]:gap-1.5 sm:gap-3 lg:gap-4">
             <h2 id="flash-sale-heading" class="sr-only">
               Flash Sale
             </h2>
-            <span class="flex shrink-0 items-center gap-2 sm:gap-3 lg:gap-4">
-              <img src={wordmark} alt="" width="260" height="32" class="h-[18px] w-auto sm:h-6 lg:h-8" />
-              <img src={bolt} alt="" width="29" height="43" class="h-6 w-auto sm:h-8 lg:h-[43px]" />
+            <span class="flex shrink-0 items-center gap-2 max-[429px]:gap-1 sm:gap-3 lg:gap-4">
+              <img src={wordmark} alt="" width="260" height="32" class="h-[18px] w-auto max-[429px]:h-[13px] sm:h-6 lg:h-8" />
+              <img src={bolt} alt="" width="29" height="43" class="h-6 w-auto max-[429px]:h-5 sm:h-8 lg:h-[43px]" />
             </span>
             <Show when={endsAt()}>{(ends) => <CountdownTimer endsAt={ends()} size="full" />}</Show>
           </div>
