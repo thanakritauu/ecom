@@ -215,9 +215,9 @@ export default function CouponRushLanding() {
               <h2 id="ad-products-heading" class="text-2xl font-bold leading-[normal] text-white sm:text-[28px] lg:text-[32px]">
                 {live() ? "ช้อปไว ลดซ้อน 2 ต่อ" : "สินค้าแนะนำ"}
               </h2>
-              <p class="whitespace-pre-line text-white">{/* "หมดแล้วหมดเลย" stays whole: a narrow phone breaks at the space, not inside the phrase. */}
+              <p class="whitespace-pre-line text-white">{/* "รีบช้อปก่อนหมดเวลา!" stays whole: a narrow phone breaks at the space, not inside the phrase. */}
                 <Show when={live()} fallback="ราคาพิเศษหมดเวลาแล้ว">
-                  สินค้าราคาพิเศษใช้คู่กับคูปองได้ <span class="whitespace-nowrap">หมดแล้วหมดเลย</span>
+                  สินค้าราคาพิเศษ ใช้คู่กับคูปองได้ <span class="whitespace-nowrap">รีบช้อปก่อนหมดเวลา!</span>
                 </Show></p>
             </div>
             <ProductRail products={products()} rows={2} flashSale />
@@ -262,7 +262,7 @@ export default function CouponRushLanding() {
                 }
               >
                 <Button href="/checkout" class="w-full lg:w-auto">
-                  ไปชำระเงิน ({cart.count()} ชิ้น)
+                  ชำระเงิน ({cart.count()} ชิ้น)
                 </Button>
               </Show>
             </Show>
