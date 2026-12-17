@@ -98,7 +98,7 @@ export default function CouponRushLanding() {
   /**
    * Home's ticket rules: "เก็บ" (a guest signs in first), "ใช้คูปอง" once collected, the หมดอายุ stamp once it can't be used.
    * The expiry line (red, like "หมดอายุวันนี้") is this ticket's own clock on the page's shared clock, mm:ss only
-   * (hundredths don't fit beside the minimum on a phone): "เก็บภายใน 02:57" until it's collected, then "เหลือ 02:10" on the same clock (the ticket's own "เหลือ 2 วัน" wording).
+   * (hundredths don't fit beside the minimum on a phone): "หมดอายุใน 02:57" until it's collected, then "เหลือ 02:10" on the same clock (the ticket's own "เหลือ 2 วัน" wording).
    */
   const Ticket = (p: { coupon: TicketCoupon }) => {
     const collected = () => timer.isCollected(p.coupon.id);
@@ -111,7 +111,7 @@ export default function CouponRushLanding() {
     const note = createMemo(() => {
       if (!timer.phase()) return undefined;
       if (expired()) return { text: collected() ? "หมดอายุแล้ว" : "หมดเวลาเก็บ" };
-      return { text: `${collected() ? "เหลือ" : "เก็บภายใน"} ${clockText()}`, urgent: true };
+      return { text: `${collected() ? "เหลือ" : "หมดอายุใน"} ${clockText()}`, urgent: true };
     });
     return (
       <CouponCard
@@ -143,7 +143,7 @@ export default function CouponRushLanding() {
             class="pointer-events-none absolute left-1/2 top-[-292px] h-[455px] w-[900px] max-w-none -translate-x-1/2 rotate-180 sm:top-[-241px] lg:top-[-928px] lg:h-[1206px] lg:w-[2388px]"
           />
           <Container width="wide" class="flex flex-col items-center gap-4">
-            <div class="relative mb-9 flex flex-col items-center text-center sm:mb-[52px] lg:mb-[75px]">
+            <div class="relative mb-5 flex flex-col items-center text-center sm:mb-9 lg:mb-14">
               <h1 id="ad-coupon-heading" class="text-4xl font-bold leading-[normal] text-white sm:text-[48px] lg:text-[62px]">
                 3 นาที ดีลเดือด
               </h1>
