@@ -242,7 +242,7 @@ export default function CouponRushLanding() {
               endsAt={timer.endsAt()}
               tone="ads"
               size="lg"
-              label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "รีบเก็บคูปอง ก่อนหมด!"}
+              label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "เหลือเวลาอีก"}
               class="overflow-hidden rounded-card lg:flex-1"
             />
             <Show
