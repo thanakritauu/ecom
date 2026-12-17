@@ -93,7 +93,7 @@ export default function CouponRushLanding() {
   createEffect(on(auth.isAuthModalOpen, (open, wasOpen) => wasOpen && !open && !auth.isAuthenticated() && setPending(undefined), { defer: true }));
 
   const timerLabel = () =>
-    ({ collect: "เก็บคูปองภายใน", collected: "ดีลราคาพิเศษเหลือเวลาอีก", missed: "หมดเวลาเก็บคูปองแล้ว", over: "คูปองหมดอายุแล้ว" })[timer.phase() ?? "collect"];
+    ({ collect: "รีบเก็บคูปอง ก่อนหมด!", collected: "ดีลราคาพิเศษเหลือเวลาอีก", missed: "หมดเวลาเก็บคูปองแล้ว", over: "คูปองหมดอายุแล้ว" })[timer.phase() ?? "collect"];
 
   /**
    * Home's ticket rules: "เก็บ" (a guest signs in first), "ใช้คูปอง" once collected, the หมดอายุ stamp once it can't be used.
@@ -189,7 +189,7 @@ export default function CouponRushLanding() {
                 }
               >
                 <Button variant="white" class={BIG_BUTTON} onClick={() => tapCollect(ALL_CODES)}>
-                  {auth.isAuthenticated() ? `เก็บคูปองทั้งหมด (${left()})` : "เข้าสู่ระบบเพื่อเก็บคูปอง"}
+                  {`เก็บคูปองทั้งหมด (${left()})`}
                 </Button>
               </Show>
             </div>
@@ -242,14 +242,14 @@ export default function CouponRushLanding() {
               endsAt={timer.endsAt()}
               tone="ads"
               size="lg"
-              label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "เก็บคูปองภายใน"}
+              label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "รีบเก็บคูปอง ก่อนหมด!"}
               class="overflow-hidden rounded-card lg:flex-1"
             />
             <Show
               when={timer.phase() === "collected"}
               fallback={
                 <Button class="w-full lg:w-auto" onClick={() => tapCollect(ALL_CODES)}>
-                  {auth.isAuthenticated() ? `เก็บคูปองทั้งหมด (${left()})` : "เข้าสู่ระบบเพื่อเก็บคูปอง"}
+                  {`เก็บคูปองทั้งหมด (${left()})`}
                 </Button>
               }
             >
