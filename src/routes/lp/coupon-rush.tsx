@@ -189,7 +189,7 @@ export default function CouponRushLanding() {
                 }
               >
                 <Button variant="white" class={BIG_BUTTON} onClick={() => tapCollect(ALL_CODES)}>
-                  {auth.isAuthenticated() ? `เก็บคูปองทั้งหมด (${left()})` : "เข้าสู่ระบบเพื่อเก็บทั้งหมด"}
+                  {auth.isAuthenticated() ? `เก็บคูปองทั้งหมด (${left()})` : "เข้าสู่ระบบเพื่อเก็บคูปอง"}
                 </Button>
               </Show>
             </div>
@@ -249,7 +249,7 @@ export default function CouponRushLanding() {
               when={timer.phase() === "collected"}
               fallback={
                 <Button class="w-full lg:w-auto" onClick={() => tapCollect(ALL_CODES)}>
-                  {auth.isAuthenticated() ? `เก็บคูปองทั้งหมด (${left()})` : "เข้าสู่ระบบเพื่อเก็บทั้งหมด"}
+                  {auth.isAuthenticated() ? `เก็บคูปองทั้งหมด (${left()})` : "เข้าสู่ระบบเพื่อเก็บคูปอง"}
                 </Button>
               }
             >
