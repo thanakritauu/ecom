@@ -87,8 +87,8 @@ function AmountLine(props: { unit: "amount" | "qty"; current: number; target: nu
  */
 export function AdDealBanner(props: { deal: AdDealCartState }) {
   return (
-    <div class="flex items-center gap-3 rounded-card bg-gradient-to-r from-[#fc00ff] to-[#00dbde] p-4 text-white">
-      <span class="flex size-12 shrink-0 items-center justify-center rounded-media border-2 border-white/70 bg-white text-[#fc00ff]">
+    <div class="flex items-center gap-3 rounded-card bg-gradient-to-r from-[#f42b59] to-[#ff9300] p-4 text-white">
+      <span class="flex size-12 shrink-0 items-center justify-center rounded-media border-2 border-white/70 bg-white text-[#f42b59]">
         <TagIcon class="size-7" />
       </span>
       <Show

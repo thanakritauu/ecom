@@ -93,12 +93,12 @@ export default function CouponRushLanding() {
   createEffect(on(auth.isAuthModalOpen, (open, wasOpen) => wasOpen && !open && !auth.isAuthenticated() && setPending(undefined), { defer: true }));
 
   const timerLabel = () =>
-    ({ collect: "รีบเก็บคูปอง ก่อนหมด!", collected: "ดีลราคาพิเศษเหลือเวลาอีก", missed: "หมดเวลาเก็บคูปองแล้ว", over: "คูปองหมดอายุแล้ว" })[timer.phase() ?? "collect"];
+    ({ collect: "รีบเก็บคูปอง ก่อนหมดเวลา!", collected: "ดีลราคาพิเศษเหลือเวลาอีก", missed: "หมดเวลาเก็บคูปองแล้ว", over: "คูปองหมดอายุแล้ว" })[timer.phase() ?? "collect"];
 
   /**
    * Home's ticket rules: "เก็บ" (a guest signs in first), "ใช้คูปอง" once collected, the หมดอายุ stamp once it can't be used.
    * The expiry line (red, like "หมดอายุวันนี้") is this ticket's own clock on the page's shared clock, mm:ss only
-   * (hundredths don't fit beside the minimum on a phone): "หมดอายุใน 02:57" until it's collected, then "เหลือ 02:10" on the same clock (the ticket's own "เหลือ 2 วัน" wording).
+   * (hundredths don't fit beside the minimum on a phone): "หมดเวลาใน 02:57" until it's collected, then "เหลือ 02:10" on the same clock (the ticket's own "เหลือ 2 วัน" wording).
    */
   const Ticket = (p: { coupon: TicketCoupon }) => {
     const collected = () => timer.isCollected(p.coupon.id);
@@ -111,7 +111,7 @@ export default function CouponRushLanding() {
     const note = createMemo(() => {
       if (!timer.phase()) return undefined;
       if (expired()) return { text: collected() ? "หมดอายุแล้ว" : "หมดเวลาเก็บ" };
-      return { text: `${collected() ? "เหลือ" : "หมดอายุใน"} ${clockText()}`, urgent: true };
+      return { text: `${collected() ? "เหลือ" : "หมดเวลาใน"} ${clockText()}`, urgent: true };
     });
     return (
       <CouponCard
@@ -168,10 +168,10 @@ export default function CouponRushLanding() {
               </Show>
 
               {/* Home's ticket rail: sideways until lg, then all three across. */}
-              <div class="scroll-rail -mb-4 -mt-2 pb-4 !pr-0 pt-2 lg:m-0 lg:grid lg:grid-cols-3 lg:gap-x-4 lg:overflow-visible lg:!p-0">
+              <div class="scroll-rail -mb-4 -mt-2 pb-4 pt-2 lg:m-0 lg:grid lg:grid-cols-3 lg:gap-x-4 lg:overflow-visible lg:!p-0">
                 <For each={COUPONS}>
                   {(coupon) => (
-                    <div class="w-[88%] min-w-[330px] max-w-[369px] shrink-0 lg:w-auto lg:min-w-0 lg:max-w-none">
+                    <div class="w-[calc(100%-16px)] min-w-[332px] shrink-0 sm:max-w-[369px] lg:w-auto lg:min-w-0 lg:max-w-none">
                       <Ticket coupon={coupon} />
                     </div>
                   )}
@@ -213,7 +213,7 @@ export default function CouponRushLanding() {
           <Container width="wide" class="relative flex flex-col gap-3 sm:gap-4">
             <div class="flex flex-col items-center gap-1 text-center">
               <h2 id="ad-products-heading" class="text-2xl font-bold leading-[normal] text-white sm:text-[28px] lg:text-[32px]">
-                {live() ? "ช้อปไว ลดซ้อน 2 ต่อ" : "สินค้าแนะนำ"}
+                {live() ? "กดให้ไว ลดซ้อน 2 ต่อ" : "สินค้าแนะนำ"}
               </h2>
               <p class="whitespace-pre-line text-white">{/* "รีบช้อปก่อนหมดเวลา!" stays whole: a narrow phone breaks at the space, not inside the phrase. */}
                 <Show when={live()} fallback="ราคาพิเศษหมดเวลาแล้ว">
@@ -243,7 +243,7 @@ export default function CouponRushLanding() {
               tone="ads"
               size="lg"
               label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "เหลือเวลาอีก"}
-              class="overflow-hidden rounded-card lg:flex-1"
+              class="overflow-hidden rounded-media lg:flex-1"
             />
             <Show
               when={timer.phase() === "collected"}

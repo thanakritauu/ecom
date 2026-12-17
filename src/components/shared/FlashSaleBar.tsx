@@ -13,15 +13,15 @@ import flashSaleBolt from "~/assets/icons/flash-sale-bolt-bar.svg";
  * 1024px) and reaches Figma's 12px/16px sizing once the bar is ≥200px wide —
  * the "สิ้นสุดใน" label is never hidden.
  *
- * `tone="ads"`: an ads deal's bar (product `flashSaleTone`), the same bar in the new CI gradient
- * (#fc00ff to #00dbde) reading "เหลือเวลาอีก" and counting minutes : seconds : hundredths, on the
+ * `tone="ads"`: an ads deal's bar (product `flashSaleTone`), the same bar and Flash Sale gradient
+ * (#f42b59 to #ff9300) reading "เหลือเวลาอีก" and counting minutes : seconds : hundredths, on the
  * landing page, cards and the PDP alike.
  */
 export function FlashSaleBar(props: { endsAt: number; size?: "card" | "lg"; class?: string; tone?: "ads"; /** Text before the digits; default "สิ้นสุดใน" ("เหลือเวลาอีก" for `ads`). */ label?: string }) {
   const lg = () => props.size === "lg";
   const ads = () => props.tone === "ads";
   return (
-    <div class={`bg-gradient-to-r ${ads() ? "from-[#fc00ff] to-[#00dbde]" : "from-[#f42b59] to-[#ff9300]"} [container-type:inline-size] ${props.class ?? ""}`}>
+    <div class={`bg-gradient-to-r from-[#f42b59] to-[#ff9300] [container-type:inline-size] ${props.class ?? ""}`}>
       <div
         class={`flex items-center justify-between ${
           lg()
