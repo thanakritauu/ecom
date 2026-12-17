@@ -4,6 +4,7 @@ import { normalizeAudience, type Audience } from "./marketingAudience";
 import { formatMarketingDate, normalizeCombinable, normalizeMarketingStatus, type CombinableKind, type MarketingPhase, type MarketingStatus } from "./adminMarketing";
 import { flashPricesOf, normalizeFlashSaleConfig, type FlashSaleConfig } from "./flashSalePricing";
 import { FLASH_CAMPAIGNS_STORAGE_KEY } from "./flashSaleMigration";
+import { adClockWindow, isAdClockLive, readAdClock } from "./adDealClock";
 
 export { FLASH_CAMPAIGNS_STORAGE_KEY, bangkokDateTime, migrateFlashCampaigns } from "./flashSaleMigration";
 
@@ -17,6 +18,9 @@ export { FLASH_CAMPAIGNS_STORAGE_KEY, bangkokDateTime, migrateFlashCampaigns } f
  * - `range` (ช่วงเวลา): one window from start to end date-time.
  * - `daily` (รอบรายวัน): every day `dailyStart`-`dailyEnd` (or all day),
  *   optionally only between `startDate` and `endDate` (empty = no limit).
+ * - `personal` (นับเวลาเฉพาะคน, ads): each shopper gets their own round from
+ *   the ads landing page's clock (`adDealClock.ts`): live while its minutes run,
+ *   only for a shopper who has that clock. Dates, when set, bound when the ads run.
  * An end time of 23:59 means the end of that day (midnight).
  *
  * The storefront (`productCatalog.tsx`) prices a product from the LIVE
@@ -24,7 +28,10 @@ export { FLASH_CAMPAIGNS_STORAGE_KEY, bangkokDateTime, migrateFlashCampaigns } f
  * audience); when two live campaigns hold the same product, the lower flash
  * price wins.
  */
-export type FlashScheduleKind = "range" | "daily";
+export type FlashScheduleKind = "range" | "daily" | "personal";
+
+/** `personal` only: which landing page's clock, and its minutes from the first visit (เก็บคูปองและซื้อให้เสร็จภายในเวลานี้). */
+export type FlashPersonalClock = { clockKey: string; minutes: number };
 
 export type FlashCampaignItem = { productId: string; flash: FlashSaleConfig };
 
@@ -43,6 +50,7 @@ export type FlashSaleCampaign = {
   /** `daily` only (HH:mm), when not all day. */
   dailyStart: string;
   dailyEnd: string;
+  personal?: FlashPersonalClock;
   audience?: Audience;
   combinableWith?: CombinableKind[];
   items: FlashCampaignItem[];
@@ -105,9 +113,20 @@ export function flashCampaignPhase(c: FlashSaleCampaign, now = Date.now()): Mark
   return "live";
 }
 
+/** This shopper's own clock window for a `personal` campaign (undefined: no clock, i.e. not from the ads). */
+export function personalClockWindow(c: FlashSaleCampaign, now = Date.now()) {
+  if (c.schedule !== "personal" || !c.personal) return undefined;
+  const clock = readAdClock(c.personal.clockKey);
+  return clock ? adClockWindow(clock, c.personal.minutes * 60_000, now) : undefined;
+}
+
 /** The round running right now (clipped to the outer bounds), or undefined when the campaign isn't selling now. */
 export function flashCampaignRoundAt(c: FlashSaleCampaign, now = Date.now()): { startsAt: number; endsAt: number } | undefined {
   if (flashCampaignPhase(c, now) !== "live") return undefined;
+  if (c.schedule === "personal") {
+    const w = personalClockWindow(c, now);
+    return w && isAdClockLive(w.phase) ? { startsAt: now, endsAt: w.endsAt } : undefined;
+  }
   const { from, to } = outerBounds(c);
   if (c.schedule === "range") return Number.isFinite(to) ? { startsAt: from, endsAt: to } : undefined;
   const round = dailyRound(c, bkMidnight(now));
@@ -120,6 +139,7 @@ export function flashCampaignBoundaries(c: FlashSaleCampaign, now = Date.now()):
   if (c.status !== "active") return [];
   const { from, to } = outerBounds(c);
   const times = [from, to];
+  if (c.schedule === "personal") times.push(personalClockWindow(c, now)?.endsAt ?? Number.NaN);
   if (c.schedule === "daily") {
     const today = bkMidnight(now);
     for (const day of [today, today + DAY]) times.push(...(dailyRound(c, day) ?? []));
@@ -133,7 +153,7 @@ function roundsBetween(c: FlashSaleCampaign, from: number, to: number): [number,
   const a = Math.max(from, outer.from);
   const b = Math.min(to, outer.to);
   if (a >= b) return [];
-  if (c.schedule === "range") return [[a, b]];
+  if (c.schedule !== "daily") return [[a, b]];
   const out: [number, number][] = [];
   for (let day = bkMidnight(a); day < b; day += DAY) {
     const r = dailyRound(c, day);
@@ -180,7 +200,14 @@ export function flashCampaignOverlaps(c: FlashSaleCampaign, all: FlashSaleCampai
 const dateTime = (date: string, time: string) => `${formatMarketingDate(date)} ${time} น.`;
 
 /** "ทุกวัน 12:00-14:00 น." / "ทุกวัน ทั้งวัน" (+ "ตั้งแต่ ... ถึง ...") / "17 ต.ค. 2569 10:00 น. - 18 ต.ค. 2569 23:59 น.". */
-export function formatFlashSchedule(c: Pick<FlashSaleCampaign, "schedule" | "startDate" | "startTime" | "endDate" | "endTime" | "dailyAllDay" | "dailyStart" | "dailyEnd">): string {
+export function formatFlashSchedule(c: Pick<FlashSaleCampaign, "schedule" | "personal" | "startDate" | "startTime" | "endDate" | "endTime" | "dailyAllDay" | "dailyStart" | "dailyEnd">): string {
+  if (c.schedule === "personal") {
+    const p = c.personal;
+    const clock = p ? `นับเวลาเฉพาะคนจากหน้าแอด เก็บคูปองและซื้อภายใน ${p.minutes} นาที` : "นับเวลาเฉพาะคนจากหน้าแอด";
+    const from = c.startDate ? ` ตั้งแต่ ${formatMarketingDate(c.startDate)}` : "";
+    const to = c.endDate ? ` ถึง ${formatMarketingDate(c.endDate)}` : "";
+    return `${clock}${from}${to}`;
+  }
   if (c.schedule === "range") {
     if (!c.startDate && !c.endDate) return "ยังไม่ได้ตั้งเวลา";
     return `${c.startDate ? dateTime(c.startDate, c.startTime || "00:00") : "-"} - ${c.endDate ? dateTime(c.endDate, c.endTime || "23:59") : "-"}`;
@@ -205,6 +232,8 @@ export function flashCampaignPublishProblems(c: FlashSaleCampaign, productById: 
     if (from === undefined) missing.push("วันเริ่ม");
     if (to === undefined) missing.push("วันสิ้นสุด");
     else if (from !== undefined && to <= from) missing.push("ช่วงเวลา");
+  } else if (c.schedule === "personal") {
+    if (!c.personal) missing.push("เวลานับเฉพาะคน");
   } else if (!c.dailyAllDay && !dailyRound(c, 0)) missing.push("เวลารอบรายวัน");
   if (c.audience?.kind === "tiers" && !c.audience.tiers?.length) missing.push("กลุ่มลูกค้า");
   const priced = c.items.filter((i) => {
@@ -221,6 +250,11 @@ export function flashCampaignPublishProblems(c: FlashSaleCampaign, productById: 
 // ---------------------------------------------------------------------------
 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+/** Older data stored collect and use minutes separately; the collect minutes are now the one deadline. */
+const personalOf = (p: (Partial<FlashPersonalClock> & { collectMinutes?: number }) | undefined): FlashPersonalClock | undefined => {
+  const minutes = p?.minutes ?? p?.collectMinutes;
+  return p && typeof p.clockKey === "string" && p.clockKey && typeof minutes === "number" && minutes > 0 ? { clockKey: p.clockKey, minutes } : undefined;
+};
 
 export function normalizeFlashCampaigns(list: FlashSaleCampaign[]): FlashSaleCampaign[] {
   if (!Array.isArray(list)) return [];
@@ -230,7 +264,8 @@ export function normalizeFlashCampaigns(list: FlashSaleCampaign[]): FlashSaleCam
       id: c.id,
       name: str(c.name),
       status: normalizeMarketingStatus(c.status),
-      schedule: c.schedule === "daily" ? "daily" : "range",
+      schedule: c.schedule === "personal" && personalOf(c.personal) ? "personal" : c.schedule === "daily" ? "daily" : "range",
+      personal: c.schedule === "personal" ? personalOf(c.personal) : undefined,
       startDate: str(c.startDate),
       startTime: str(c.startTime, "00:00"),
       endDate: str(c.endDate),

@@ -9,7 +9,7 @@ import { useProductCatalog } from "~/lib/productCatalog";
 import { Button } from "./Button";
 import { formatTHB } from "./PriceDisplay";
 import { CartItemRow } from "./CartItemRow";
-import { CartPromoBanners, promoCelebrationTargets } from "./CartPromoBanners";
+import { adDealCartStates, CartPromoBanners, promoCelebrationTargets } from "./CartPromoBanners";
 import { GiftItemRow } from "./GiftItemRow";
 import { CartIcon, CloseMark } from "./icons";
 import { EmptyState } from "./EmptyState";
@@ -52,7 +52,7 @@ export function CartDrawer() {
 
             <Show when={resolvedLines().length > 0} fallback={<EmptyCart />}>
               <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
-                <CartPromoBanners freeShipping={promos.freeShipping()} gifts={promos.gifts()} tiered={promos.tiered()} />
+                <CartPromoBanners adDeals={adDealCartStates(catalog.adDeals(), resolvedLines())} freeShipping={promos.freeShipping()} gifts={promos.gifts()} tiered={promos.tiered()} />
 
                 <ul class="flex flex-col gap-4">
                   <For each={resolvedLines()}>

@@ -8,7 +8,7 @@ import { EmptyState } from "~/components/shared/EmptyState";
 import { CartIcon } from "~/components/shared/icons";
 import { ProductRail } from "~/components/shared/ProductRail";
 import { CartItemRow } from "~/components/shared/CartItemRow";
-import { CartPromoBanners } from "~/components/shared/CartPromoBanners";
+import { adDealCartStates, CartPromoBanners } from "~/components/shared/CartPromoBanners";
 import { GiftItemRow } from "~/components/shared/GiftItemRow";
 import { FloatingOrderSummary } from "~/components/shared/FloatingOrderSummary";
 import { PromoDiscountRows } from "~/components/shared/PromoDiscountRows";
@@ -55,7 +55,7 @@ export default function CartPage() {
             <PendingPaymentNotice />
 
             <Show when={resolvedLines().length > 0} fallback={<EmptyCartPage />}>
-              <CartPromoBanners freeShipping={promos.freeShipping()} gifts={promos.gifts()} tiered={promos.tiered()} showAmounts />
+              <CartPromoBanners adDeals={adDealCartStates(catalog.adDeals(), resolvedLines())} freeShipping={promos.freeShipping()} gifts={promos.gifts()} tiered={promos.tiered()} showAmounts />
 
               <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
                 <ul class="flex min-w-0 flex-1 flex-col gap-4 rounded-card bg-white p-4 lg:p-6">

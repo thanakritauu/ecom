@@ -10,6 +10,17 @@ import {
 import { formatDiscountValue } from "~/lib/adminMarketing";
 import { createPromoCelebration, discountTierKey, freeShippingKey, giftTierKey, type CelebrationTarget } from "~/lib/promoCelebration";
 import { CheckBadge, CheckIcon, GiftIcon, TagIcon, TruckIcon } from "./icons";
+import { CountdownFormatContext, CountdownTimer } from "./CountdownTimer";
+import type { AdDealState } from "~/lib/productCatalog";
+
+/** An ads deal with how many of its products are in the cart (only those count, never the rest of the cart). */
+export type AdDealCartState = AdDealState & { qty: number };
+
+export function adDealCartStates(deals: AdDealState[], lines: { product: { id: string }; line: { qty: number } }[]): AdDealCartState[] {
+  return deals
+    .map((d) => ({ ...d, qty: lines.filter((l) => d.productIds.includes(l.product.id)).reduce((n, l) => n + l.line.qty, 0) }))
+    .filter((d) => d.qty > 0);
+}
 
 /**
  * Cart promo banners (Cart Drawer + Cart Page). Each promo Admin switched
@@ -18,12 +29,16 @@ import { CheckBadge, CheckIcon, GiftIcon, TagIcon, TruckIcon } from "./icons";
  * gradient and the pop + confetti on unlock (`createPromoCelebration`).
  * `showAmounts` is the Cart Page's roomier layout (amount line, tier labels
  * and the tier list); the Drawer gets the compact one.
+ *
+ * An ads deal the shopper is in (`adDeals`, only with its products in the
+ * cart) comes first: the same card in the ads CI gradient with its countdown.
  */
-export function CartPromoBanners(props: { freeShipping?: FreeShippingState; gifts: GiftPromotionState[]; tiered?: TieredDiscountState[]; showAmounts?: boolean }) {
+export function CartPromoBanners(props: { freeShipping?: FreeShippingState; gifts: GiftPromotionState[]; tiered?: TieredDiscountState[]; adDeals?: AdDealCartState[]; showAmounts?: boolean }) {
   const visibleGifts = createMemo(() => props.gifts.filter((g) => g.showInCart));
   const visibleTiered = createMemo(() => (props.tiered ?? []).filter((t) => t.showInCart));
   return (
     <>
+      <For each={props.adDeals ?? []}>{(deal) => <AdDealBanner deal={deal} />}</For>
       <For each={visibleTiered()}>{(state) => <TieredDiscountBanner state={state} showAmounts={props.showAmounts} />}</For>
       <For each={visibleGifts()}>
         {(gift) => (
@@ -62,6 +77,40 @@ function AmountLine(props: { unit: "amount" | "qty"; current: number; target: nu
     <p class="text-sm">
       {props.unit === "qty" ? "สินค้าในตะกร้า" : "ยอดในตะกร้า"} {formatPromoValue(props.unit, props.current)} / ขั้นต่ำ {formatPromoValue(props.unit, props.target)}
     </p>
+  );
+}
+
+/**
+ * An ads deal's card (แฟลชเซล "นับเวลาเฉพาะคน"): the promo card in the ads CI gradient, counting
+ * down like the deal's bars. When time runs out the prices go back to normal by themselves, and
+ * the card says so, so a higher total is never a surprise.
+ */
+export function AdDealBanner(props: { deal: AdDealCartState }) {
+  return (
+    <div class="flex items-center gap-3 rounded-card bg-gradient-to-r from-[#fc00ff] to-[#00dbde] p-4 text-white">
+      <span class="flex size-12 shrink-0 items-center justify-center rounded-media border-2 border-white/70 bg-white text-[#fc00ff]">
+        <TagIcon class="size-7" />
+      </span>
+      <Show
+        when={props.deal.live}
+        fallback={
+          <div class="flex min-w-0 flex-1 flex-col text-sm leading-[1.75]">
+            <p class="font-semibold">ดีลหมดเวลาแล้ว</p>
+            <p>ราคากลับเป็นราคาปกติ</p>
+          </div>
+        }
+      >
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p class="text-sm font-semibold leading-[1.75]">ดีลราคาพิเศษเหลือเวลาอีก</p>
+            <CountdownFormatContext.Provider value="msc">
+              <CountdownTimer endsAt={props.deal.endsAt} size="bar-lg" />
+            </CountdownFormatContext.Provider>
+          </div>
+          <p class="text-sm">ราคาพิเศษ {props.deal.qty} ชิ้น ชำระเงินให้ทันเวลา</p>
+        </div>
+      </Show>
+    </div>
   );
 }
 

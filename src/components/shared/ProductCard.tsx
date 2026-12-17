@@ -199,7 +199,7 @@ export function ProductCard(props: {
           absolutely positioned, so a Flash Sale card is exactly as tall as a
           normal one and nothing below the image moves. */}
       <Show when={imgProps.flashSaleOverlay && flashSaleActive()}>
-        <FlashSaleBar endsAt={props.product.flashSaleEndsAt!} class="absolute inset-x-0 bottom-0" />
+        <FlashSaleBar endsAt={props.product.flashSaleEndsAt!} tone={props.product.flashSaleTone} class="absolute inset-x-0 bottom-0" />
       </Show>
 
       {/* Secondary action — quiet by default, revealed on card hover (desktop); always subtly visible on mobile since there's no hover there */}
@@ -242,7 +242,7 @@ export function ProductCard(props: {
   // column there instead. Grid cards overlay it on the image (see ImageBlock).
   const FlashSaleStrip = () => (
     <Show when={flashSaleActive()}>
-      <FlashSaleBar endsAt={props.product.flashSaleEndsAt!} class="overflow-hidden rounded-lg" />
+      <FlashSaleBar endsAt={props.product.flashSaleEndsAt!} tone={props.product.flashSaleTone} class="overflow-hidden rounded-lg" />
     </Show>
   );
 

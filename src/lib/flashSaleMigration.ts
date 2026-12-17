@@ -1,6 +1,7 @@
 import { isServer } from "solid-js/web";
 import type { FlashCampaignItem, FlashSaleCampaign } from "./flashSaleCampaigns";
 import { isInFlashSale, type LegacyFlashProduct } from "./flashSalePricing";
+import { COUPON_RUSH } from "./adDealClock";
 
 /**
  * Moving the old per-product flash sale (`LegacyFlashFields`) into flash sale
@@ -78,7 +79,30 @@ export function ensureFlashCampaignsMigrated(legacyProducts: () => LegacyFlashPr
       localStorage.setItem(FLASH_CAMPAIGNS_STORAGE_KEY, JSON.stringify(migrateFlashCampaigns(legacyProducts())));
     }
     ensureMultiDayDemo();
+    ensureAdsDealDemo();
   } catch {}
+}
+
+/**
+ * Demo data: the ads landing page's deal (/lp/coupon-rush) as a แฟลชเซล campaign with the
+ * "นับเวลาเฉพาะคน" schedule, so its special price reaches the PDP, cart and checkout through the
+ * same pricing. Added once; removing it in Admin keeps it removed.
+ */
+const ADS_DEAL_DEMO_FLAG = "charmiss:flash-ads-deal-demo:v1";
+
+function ensureAdsDealDemo() {
+  if (localStorage.getItem(ADS_DEAL_DEMO_FLAG) !== null) return;
+  const campaigns = JSON.parse(localStorage.getItem(FLASH_CAMPAIGNS_STORAGE_KEY) ?? "[]") as FlashSaleCampaign[];
+  if (!campaigns.some((c) => c.id === COUPON_RUSH.campaignId)) {
+    campaigns.push({
+      ...emptyCampaign(COUPON_RUSH.campaignId, "3 นาที ดีลเดือด (แอด)"),
+      schedule: "personal",
+      personal: { clockKey: COUPON_RUSH.clockKey, minutes: COUPON_RUSH.minutes },
+      items: COUPON_RUSH.productIds.map((productId) => ({ productId, flash: { level: "product", mode: "percent", value: COUPON_RUSH.percentOff, options: [] } })),
+    });
+    localStorage.setItem(FLASH_CAMPAIGNS_STORAGE_KEY, JSON.stringify(campaigns));
+  }
+  localStorage.setItem(ADS_DEAL_DEMO_FLAG, "1");
 }
 
 /**

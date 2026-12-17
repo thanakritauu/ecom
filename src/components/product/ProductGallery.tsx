@@ -135,7 +135,7 @@ export function ProductGallery(props: { product: Product; forceOutOfStock?: bool
 
         <Show when={props.product.flashSaleEndsAt && !outOfStock()}>
           {/* Same FlashSaleBar + countdown as ProductCard's image overlay. */}
-          <FlashSaleBar endsAt={props.product.flashSaleEndsAt!} size="lg" class="absolute inset-x-0 bottom-0" />
+          <FlashSaleBar endsAt={props.product.flashSaleEndsAt!} tone={props.product.flashSaleTone} size="lg" class="absolute inset-x-0 bottom-0" />
         </Show>
 
         <Show when={outOfStock()}>

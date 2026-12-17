@@ -13,7 +13,8 @@ import {
 } from "./adminProductStore";
 import type { Product } from "./types";
 import { applyFlashPricing, type FlashPricedProduct } from "./flashSalePricing";
-import { flashCampaignBoundaries, flashCampaignRoundAt, FLASH_CAMPAIGNS_STORAGE_KEY, migrateFlashCampaigns, readStoredFlashCampaigns, type FlashSaleCampaign } from "./flashSaleCampaigns";
+import { flashCampaignBoundaries, flashCampaignPhase, flashCampaignRoundAt, FLASH_CAMPAIGNS_STORAGE_KEY, migrateFlashCampaigns, personalClockWindow, readStoredFlashCampaigns, type FlashSaleCampaign } from "./flashSaleCampaigns";
+import { isAdClockLive, isAdClockStorageKey } from "./adDealClock";
 import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
 import { GUEST_SHOPPER, matchesAudience, type Shopper } from "./marketingAudience";
 import { useAuth } from "./auth";
@@ -102,7 +103,22 @@ export function withLiveFlashSale(list: AdminProduct[], campaigns: FlashSaleCamp
     if (!best) return p;
     // The campaign's "การใช้ร่วมกับโปรอื่น" rides on the deal, so the cart knows what may stack on the flash units.
     const priced = best.priced.flashDeal ? { ...best.priced, flashDeal: { ...best.priced.flashDeal, combinableWith: best.campaign.combinableWith } } : best.priced;
-    return { ...priced, flashSaleEndsAt: best.endsAt, flashSaleStartsAt: undefined };
+    return { ...priced, flashSaleEndsAt: best.endsAt, flashSaleStartsAt: undefined, flashSaleTone: best.campaign.schedule === "personal" ? ("ads" as const) : undefined };
+  });
+}
+
+/**
+ * An ads deal (แฟลชเซล "นับเวลาเฉพาะคน") this shopper is in: they have its clock, i.e. came from the ads.
+ * `live`: the special price is on, counting down to `endsAt`. Not live: time is up, prices are back to
+ * normal (the cart card says so).
+ */
+export type AdDealState = { id: string; productIds: string[]; live: boolean; endsAt: number };
+
+export function adDealsFor(campaigns: FlashSaleCampaign[], shopper: Shopper, now = Date.now()): AdDealState[] {
+  return campaigns.flatMap((c) => {
+    if (c.schedule !== "personal" || flashCampaignPhase(c, now) !== "live" || !matchesAudience(c.audience, shopper)) return [];
+    const w = personalClockWindow(c, now);
+    return w ? [{ id: c.id, productIds: c.items.map((i) => i.productId), live: isAdClockLive(w.phase), endsAt: w.endsAt }] : [];
   });
 }
 
@@ -144,6 +160,8 @@ type ProductCatalogContextValue = {
   getByIds: (ids: string[]) => AdminProduct[];
   /** Who is shopping (guest / new / returning, member tier): decides which flash sales, promotions and coupons apply (`matchesAudience`). */
   shopper: Accessor<Shopper>;
+  /** The ads deals this shopper is in (the cart's CI card). */
+  adDeals: Accessor<AdDealState[]>;
 };
 
 const ProductCatalogContext = createContext<ProductCatalogContextValue>();
@@ -173,6 +191,7 @@ export function ProductCatalogProvider(props: { children: JSX.Element }) {
   const [now, setNow] = createSignal(Date.now());
   const [ready, setReady] = createSignal(false);
   const products = createMemo(() => withProductDiscounts(withLiveFlashSale(baseProducts(), campaigns(), shopper(), now()), promotions(), shopper(), now()));
+  const adDeals = createMemo(() => adDealsFor(campaigns(), shopper(), now()));
 
   onMount(() => {
     let boundaryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -188,7 +207,7 @@ export function ProductCatalogProvider(props: { children: JSX.Element }) {
       if (next !== undefined) boundaryTimer = setTimeout(refresh, next - Date.now() + 500);
     };
     const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key.startsWith(PRODUCTS_STORAGE_KEY) || e.key === HIDDEN_REVIEWS_STORAGE_KEY || e.key === FLASH_CAMPAIGNS_STORAGE_KEY || e.key.startsWith(PROMOTIONS_STORAGE_KEY)) refresh();
+      if (e.key === null || e.key.startsWith(PRODUCTS_STORAGE_KEY) || e.key === HIDDEN_REVIEWS_STORAGE_KEY || e.key === FLASH_CAMPAIGNS_STORAGE_KEY || e.key.startsWith(PROMOTIONS_STORAGE_KEY) || isAdClockStorageKey(e.key)) refresh();
     };
     refresh();
     setReady(true);
@@ -211,7 +230,7 @@ export function ProductCatalogProvider(props: { children: JSX.Element }) {
   const getByIds = (ids: string[]) => ids.map(getById).filter((p): p is AdminProduct => p !== undefined);
 
   return (
-    <ProductCatalogContext.Provider value={{ ready, products, getById, getBySlug, getByCategory, getByIds, shopper }}>
+    <ProductCatalogContext.Provider value={{ ready, products, getById, getBySlug, getByCategory, getByIds, shopper, adDeals }}>
       {props.children}
     </ProductCatalogContext.Provider>
   );

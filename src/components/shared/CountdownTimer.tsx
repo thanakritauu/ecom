@@ -1,18 +1,30 @@
-import { createSignal, Index, onCleanup, onMount, Show } from "solid-js";
+import { createContext, createSignal, Index, onCleanup, onMount, Show, useContext } from "solid-js";
 import { isServer } from "solid-js/web";
 
 function splitDuration(ms: number) {
-  const total = Math.max(0, Math.floor(ms / 1000));
+  const left = Math.max(0, ms);
+  const total = Math.floor(left / 1000);
   return {
     d: Math.floor(total / 86400),
     h: Math.floor((total % 86400) / 3600),
     m: Math.floor((total % 3600) / 60),
     s: total % 60,
+    /** Hundredths of a second: the "มิลลิวินาที" pair of the `msc` format. */
+    cs: Math.floor((left % 1000) / 10),
   };
 }
 
-/** A day or more left: [2] วัน then hh : mm : ss (no colon after วัน). Under a day: hh : mm : ss. */
-function slots(p: ReturnType<typeof splitDuration>): { days?: string; hms: string[] } {
+/**
+ * How every timer under it counts: `hms` (default, the site's) or `msc`, minutes : seconds : hundredths,
+ * for a few minutes' countdown (the ads landing page). Set it for a whole page with the Provider, so the
+ * cards' bars follow too without a prop through every card.
+ */
+export type CountdownFormat = "hms" | "msc";
+export const CountdownFormatContext = createContext<CountdownFormat>("hms");
+
+/** A day or more left: [2] วัน then hh : mm : ss (no colon after วัน). Under a day: hh : mm : ss. `msc`: total minutes : ss : hundredths. */
+function slots(p: ReturnType<typeof splitDuration>, format: CountdownFormat): { days?: string; hms: string[] } {
+  if (format === "msc") return { hms: [pad(p.d * 1440 + p.h * 60 + p.m), pad(p.s), pad(p.cs)] };
   return { days: p.d > 0 ? String(p.d) : undefined, hms: [pad(p.h), pad(p.m), pad(p.s)] };
 }
 
@@ -24,14 +36,36 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * this. Clamps at 00:00:00 once `endsAt` passes (the existing expired
  * behavior); callers decide whether to keep showing it.
  */
-export function createCountdown(endsAt: () => number) {
-  const [now, setNow] = createSignal(Date.now());
+export function createCountdown(endsAt: () => number, /** Every frame instead of every second (the `msc` format's hundredths). */ fast = false) {
   onMount(() => {
     if (isServer) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    onCleanup(() => clearInterval(id));
+    // One shared clock for every timer on the page, so timers counting to the same moment never show different numbers.
+    if (fast) {
+      if (fastUsers++ === 0) fastId = requestAnimationFrame(fastTick);
+      onCleanup(() => {
+        if (--fastUsers === 0) cancelAnimationFrame(fastId!);
+      });
+      return;
+    }
+    if (clockUsers++ === 0) clockId = setInterval(() => setNow(Date.now()), 1000);
+    setNow(Date.now());
+    onCleanup(() => {
+      if (--clockUsers === 0) clearInterval(clockId);
+    });
   });
-  return () => splitDuration(endsAt() - now());
+  return () => splitDuration(endsAt() - (isServer ? Date.now() : fast ? fastNow() : now()));
+}
+
+const [now, setNow] = createSignal(Date.now());
+let clockUsers = 0;
+let clockId: ReturnType<typeof setInterval> | undefined;
+
+const [fastNow, setFastNow] = createSignal(Date.now());
+let fastUsers = 0;
+let fastId: number | undefined;
+function fastTick() {
+  setFastNow(Date.now());
+  fastId = requestAnimationFrame(fastTick);
 }
 
 /**
@@ -40,12 +74,19 @@ export function createCountdown(endsAt: () => number) {
  * 546:2711 — Product Card and PDP respectively). `bar` scales with the
  * FlashSaleBar's container width (Figma size from 200px up).
  */
-export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | "bar-lg"; label?: string }) {
-  const parts = createCountdown(() => props.endsAt);
-  const view = () => slots(parts());
+export function CountdownTimer(props: {
+  endsAt: number;
+  /** `full-lg`: the `full` banner at its desktop size (43px boxes) on every screen, for a page's main clock. */
+  size?: "full" | "full-lg" | "bar" | "bar-lg";
+  label?: string;
+}) {
+  const format = useContext(CountdownFormatContext);
+  const parts = createCountdown(() => props.endsAt, format === "msc");
+  const view = () => slots(parts(), format);
   const size = props.size ?? "full";
 
-  if (size !== "full") {
+  const big = size === "full-lg";
+  if (size === "bar" || size === "bar-lg") {
     const lg = size === "bar-lg";
     return (
       <div
@@ -78,12 +119,12 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
       <Show when={props.label}>
         <span class="text-sm text-white">{props.label}</span>
       </Show>
-      <div class="flex items-center gap-1 max-[429px]:gap-0.5 sm:gap-1.5 lg:gap-[7px]">
+      <div class={`flex items-center ${big ? "gap-[7px]" : "gap-1 max-[429px]:gap-0.5 sm:gap-1.5 lg:gap-[7px]"}`}>
         <Show when={view().days}>
           {(days) => (
             <>
-              <TimeBox value={days()} />
-              <span class="mx-0.5 whitespace-nowrap text-base font-bold leading-[normal] text-white max-[429px]:text-sm sm:mx-1 sm:text-xl lg:text-[23.6px]">วัน</span>
+              <TimeBox value={days()} big={big} />
+              <span class={`whitespace-nowrap font-bold leading-[normal] text-white ${big ? "mx-1 text-[23.6px]" : "mx-0.5 text-base max-[429px]:text-sm sm:mx-1 sm:text-xl lg:text-[23.6px]"}`}>วัน</span>
             </>
           )}
         </Show>
@@ -91,9 +132,9 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
           {(value, i) => (
             <>
               <Show when={i > 0}>
-                <Colon />
+                <Colon big={big} />
               </Show>
-              <TimeBox value={value()} />
+              <TimeBox value={value()} big={big} />
             </>
           )}
         </Index>
@@ -103,16 +144,22 @@ export function CountdownTimer(props: { endsAt: number; size?: "full" | "bar" | 
 }
 
 /** Figma 124:6410 — black box, 43px tall, 12px × 6px padding, 8.7px radius, 23.6px Bold digits. */
-function TimeBox(props: { value: string }) {
+function TimeBox(props: { value: string; big?: boolean }) {
   return (
-    <div class="flex h-8 items-center justify-center whitespace-nowrap rounded-md bg-black px-2 text-base font-bold max-[429px]:h-7 max-[429px]:min-w-[26px] max-[429px]:px-1 max-[429px]:text-sm tabular-nums leading-[normal] text-white sm:h-9 sm:rounded-lg sm:px-2.5 sm:text-xl lg:h-[43px] lg:rounded-[8.7px] lg:px-3 lg:text-[23.6px]">
+    <div
+      class={`flex items-center justify-center whitespace-nowrap bg-black font-bold tabular-nums leading-[normal] text-white ${
+        props.big
+          ? "h-[43px] rounded-[8.7px] px-3 text-[23.6px]"
+          : "h-8 rounded-md px-2 text-base max-[429px]:h-7 max-[429px]:min-w-[26px] max-[429px]:px-1 max-[429px]:text-sm sm:h-9 sm:rounded-lg sm:px-2.5 sm:text-xl lg:h-[43px] lg:rounded-[8.7px] lg:px-3 lg:text-[23.6px]"
+      }`}
+    >
       {props.value}
     </div>
   );
 }
 
-function Colon() {
-  return <span class="text-base font-bold leading-[normal] text-white max-[429px]:text-sm sm:text-xl lg:text-[23.6px]">:</span>;
+function Colon(props: { big?: boolean }) {
+  return <span class={`font-bold leading-[normal] text-white ${props.big ? "text-[23.6px]" : "text-base max-[429px]:text-sm sm:text-xl lg:text-[23.6px]"}`}>:</span>;
 }
 
 /** Black-box digits on the bar (Figma 546:2711), Medium weight; scales with the bar's width. */

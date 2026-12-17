@@ -188,21 +188,7 @@ export function CouponSection(props: { page?: boolean; /** Home heading override
             <p class="-mt-2 text-[31px] font-bold leading-[normal] text-white sm:-mt-[11px] sm:text-[41px] lg:-mt-[14px] lg:text-[53px]">ลดทั้งเว็บ!</p>
           </div>
 
-          {/* Light shapes behind the coupons (Figma 124:6561, 124:6562) */}
-          <Deco class="h-[852px] w-[1769px] left-[calc(50%-29px)] top-[-213px] scale-[0.45] sm:left-[calc(50%-42px)] sm:top-[-254px] sm:scale-[0.65] lg:left-[calc(50%-52px)] lg:top-[-465px] lg:scale-[0.85] xl:left-[calc(50%-64.47px)] xl:scale-100">
-            <div class="flex size-full items-center justify-center">
-              <div class="h-[1769px] w-[852px] shrink-0 -rotate-90">
-                <img src={blurShape} alt="" class="size-full max-w-none object-cover" />
-              </div>
-            </div>
-          </Deco>
-          <Deco class="h-[325px] w-[333px] left-[calc(50%-180px)] top-[200px] scale-50 sm:left-[calc(50%-380px)] sm:scale-[0.65] lg:left-[calc(50%-560px)] lg:top-[250.62px] lg:scale-[0.85] xl:left-[calc(50%-743.42px)] xl:scale-100">
-            <div class="flex size-full items-center justify-center">
-              <div class="relative h-[283px] w-[183px] shrink-0 rotate-[-131.6deg] overflow-hidden">
-                <img src={blurShape} alt="" class="absolute left-0 top-0 h-[347.16%] w-[258.12%] max-w-none" />
-              </div>
-            </div>
-          </Deco>
+          <CouponArtBehind />
 
           <div class="relative flex w-full flex-col gap-4 lg:max-w-[1140px]">
             <Show
@@ -330,42 +316,78 @@ export function CouponSection(props: { page?: boolean; /** Home heading override
             {props.after}
           </div>
 
-          {/* Floating tickets (Figma 124:6755 – 124:6809) + right light shape (124:6819).
-            The two outer side tickets sit off-screen on phones, so they're only drawn from sm. */}
-          <Deco class="h-[217px] w-[275.65px] left-[calc(50%-150px)] top-[-45px] scale-[0.4] sm:left-[calc(50%-273px)] sm:top-[-70px] sm:scale-[0.63] lg:left-[calc(50%-340px)] lg:top-[-115px] lg:scale-[0.8] xl:left-[calc(50%-423.3px)] xl:scale-100">
-            <img src={ticketDeco1} alt="" class="size-full max-w-none blur-[8px]" />
-          </Deco>
-          <Deco class="h-[242px] w-[307.4px] left-[calc(50%+146px)] top-[-55px] scale-[0.4] sm:left-[calc(50%+302px)] sm:top-[-90px] sm:scale-[0.63] lg:left-[calc(50%+385px)] lg:top-[-141px] lg:scale-[0.8] xl:left-[calc(50%+481.7px)] xl:scale-100">
-            <img src={ticketDeco1} alt="" class="size-full max-w-none -scale-y-100 rotate-180 blur-[8px]" />
-          </Deco>
-          <Deco class="hidden h-[151.52px] w-[191.76px] sm:block sm:left-[calc(50%-410px)] sm:top-[140px] sm:scale-[0.63] lg:left-[calc(50%-540px)] lg:top-[79.36px] lg:scale-[0.8] xl:left-[calc(50%-672.7px)] xl:scale-100">
-            <div class="flex size-full items-center justify-center blur-[8px]">
-              <img src={ticketDeco1} alt="" class="h-[150.04px] w-[190.6px] max-w-none shrink-0 rotate-[0.45deg]" />
-            </div>
-          </Deco>
-          <Deco class="hidden h-[151.52px] w-[191.76px] sm:block sm:left-[calc(50%+410px)] sm:top-[140px] sm:scale-[0.63] lg:left-[calc(50%+540px)] lg:top-[79px] lg:scale-[0.8] xl:left-[calc(50%+649.9px)] xl:scale-100">
-            <div class="flex size-full items-center justify-center blur-[8px]">
-              <img src={ticketDeco1} alt="" class="h-[150.04px] w-[190.6px] max-w-none shrink-0 -scale-y-100 rotate-[179.55deg]" />
-            </div>
-          </Deco>
-          <Deco class="h-[121px] w-[189px] left-[calc(50%-160px)] top-[72px] scale-[0.34] sm:left-[calc(50%-240px)] sm:top-[82px] sm:scale-[0.63] lg:left-[calc(50%-330px)] lg:top-[136px] lg:scale-[0.8] xl:left-[calc(50%-413.5px)] xl:scale-100">
-            <img src={ticketDeco2} alt="" class="size-full max-w-none" />
-          </Deco>
-          <Deco class="h-[142.97px] w-[201.47px] left-[calc(50%+162px)] top-[64px] scale-[0.34] sm:left-[calc(50%+238px)] sm:top-[75px] sm:scale-[0.63] lg:left-[calc(50%+330px)] lg:top-[123px] lg:scale-[0.8] xl:left-[calc(50%+412.7px)] xl:scale-100">
-            <div class="flex size-full items-center justify-center">
-              <img src={ticketDeco3} alt="" class="h-[119.94px] w-[187.67px] max-w-none shrink-0 -scale-y-100 rotate-[-172.65deg]" />
-            </div>
-          </Deco>
-          <Deco class="h-[551px] w-[572px] left-[calc(50%+180px)] top-[-10px] scale-50 sm:left-[calc(50%+380px)] sm:top-[-2px] sm:scale-[0.65] lg:left-[calc(50%+540px)] lg:top-[-2.64px] lg:scale-[0.85] xl:left-[calc(50%+723.18px)] xl:scale-100">
-            <div class="flex size-full items-center justify-center">
-              <div class="relative h-[446px] w-[404px] shrink-0 -scale-y-100 rotate-[-65.99deg] overflow-hidden">
-                <img src={blurShape} alt="" class="absolute left-0 top-0 h-[188.42%] w-full max-w-none" />
-              </div>
-            </div>
-          </Deco>
+          <CouponArtFront />
         </Container>
       </section>
     </Show>
+  );
+}
+
+/**
+ * The section's artwork, shared with the ads landing page (`/lp/...`): the two yellow light shapes painted
+ * behind the coupons, then the floating gold tickets and the right light shape painted over them. Both are
+ * placed from the purple section's top-centre, so render them inside the same section shape (not a
+ * positioned wrapper) with the title block's spacing above the coupons.
+ */
+export function CouponArtBehind() {
+  return (
+    <>
+    {/* Light shapes behind the coupons (Figma 124:6561, 124:6562) */}
+    <Deco class="h-[852px] w-[1769px] left-[calc(50%-29px)] top-[-213px] scale-[0.45] sm:left-[calc(50%-42px)] sm:top-[-254px] sm:scale-[0.65] lg:left-[calc(50%-52px)] lg:top-[-465px] lg:scale-[0.85] xl:left-[calc(50%-64.47px)] xl:scale-100">
+      <div class="flex size-full items-center justify-center">
+        <div class="h-[1769px] w-[852px] shrink-0 -rotate-90">
+          <img src={blurShape} alt="" class="size-full max-w-none object-cover" />
+        </div>
+      </div>
+    </Deco>
+    <Deco class="h-[325px] w-[333px] left-[calc(50%-180px)] top-[200px] scale-50 sm:left-[calc(50%-380px)] sm:scale-[0.65] lg:left-[calc(50%-560px)] lg:top-[250.62px] lg:scale-[0.85] xl:left-[calc(50%-743.42px)] xl:scale-100">
+      <div class="flex size-full items-center justify-center">
+        <div class="relative h-[283px] w-[183px] shrink-0 rotate-[-131.6deg] overflow-hidden">
+          <img src={blurShape} alt="" class="absolute left-0 top-0 h-[347.16%] w-[258.12%] max-w-none" />
+        </div>
+      </div>
+    </Deco>
+    </>
+  );
+}
+
+export function CouponArtFront() {
+  return (
+    <>
+    {/* Floating tickets (Figma 124:6755 – 124:6809) + right light shape (124:6819).
+      The two outer side tickets sit off-screen on phones, so they're only drawn from sm. */}
+    <Deco class="h-[217px] w-[275.65px] left-[calc(50%-150px)] top-[-45px] scale-[0.4] sm:left-[calc(50%-273px)] sm:top-[-70px] sm:scale-[0.63] lg:left-[calc(50%-340px)] lg:top-[-115px] lg:scale-[0.8] xl:left-[calc(50%-423.3px)] xl:scale-100">
+      <img src={ticketDeco1} alt="" class="size-full max-w-none blur-[8px]" />
+    </Deco>
+    <Deco class="h-[242px] w-[307.4px] left-[calc(50%+146px)] top-[-55px] scale-[0.4] sm:left-[calc(50%+302px)] sm:top-[-90px] sm:scale-[0.63] lg:left-[calc(50%+385px)] lg:top-[-141px] lg:scale-[0.8] xl:left-[calc(50%+481.7px)] xl:scale-100">
+      <img src={ticketDeco1} alt="" class="size-full max-w-none -scale-y-100 rotate-180 blur-[8px]" />
+    </Deco>
+    <Deco class="hidden h-[151.52px] w-[191.76px] sm:block sm:left-[calc(50%-410px)] sm:top-[140px] sm:scale-[0.63] lg:left-[calc(50%-540px)] lg:top-[79.36px] lg:scale-[0.8] xl:left-[calc(50%-672.7px)] xl:scale-100">
+      <div class="flex size-full items-center justify-center blur-[8px]">
+        <img src={ticketDeco1} alt="" class="h-[150.04px] w-[190.6px] max-w-none shrink-0 rotate-[0.45deg]" />
+      </div>
+    </Deco>
+    <Deco class="hidden h-[151.52px] w-[191.76px] sm:block sm:left-[calc(50%+410px)] sm:top-[140px] sm:scale-[0.63] lg:left-[calc(50%+540px)] lg:top-[79px] lg:scale-[0.8] xl:left-[calc(50%+649.9px)] xl:scale-100">
+      <div class="flex size-full items-center justify-center blur-[8px]">
+        <img src={ticketDeco1} alt="" class="h-[150.04px] w-[190.6px] max-w-none shrink-0 -scale-y-100 rotate-[179.55deg]" />
+      </div>
+    </Deco>
+    <Deco class="h-[121px] w-[189px] left-[calc(50%-160px)] top-[72px] scale-[0.34] sm:left-[calc(50%-240px)] sm:top-[82px] sm:scale-[0.63] lg:left-[calc(50%-330px)] lg:top-[136px] lg:scale-[0.8] xl:left-[calc(50%-413.5px)] xl:scale-100">
+      <img src={ticketDeco2} alt="" class="size-full max-w-none" />
+    </Deco>
+    <Deco class="h-[142.97px] w-[201.47px] left-[calc(50%+162px)] top-[64px] scale-[0.34] sm:left-[calc(50%+238px)] sm:top-[75px] sm:scale-[0.63] lg:left-[calc(50%+330px)] lg:top-[123px] lg:scale-[0.8] xl:left-[calc(50%+412.7px)] xl:scale-100">
+      <div class="flex size-full items-center justify-center">
+        <img src={ticketDeco3} alt="" class="h-[119.94px] w-[187.67px] max-w-none shrink-0 -scale-y-100 rotate-[-172.65deg]" />
+      </div>
+    </Deco>
+    <Deco class="h-[551px] w-[572px] left-[calc(50%+180px)] top-[-10px] scale-50 sm:left-[calc(50%+380px)] sm:top-[-2px] sm:scale-[0.65] lg:left-[calc(50%+540px)] lg:top-[-2.64px] lg:scale-[0.85] xl:left-[calc(50%+723.18px)] xl:scale-100">
+      <div class="flex size-full items-center justify-center">
+        <div class="relative h-[446px] w-[404px] shrink-0 -scale-y-100 rotate-[-65.99deg] overflow-hidden">
+          <img src={blurShape} alt="" class="absolute left-0 top-0 h-[188.42%] w-full max-w-none" />
+        </div>
+      </div>
+    </Deco>
+    </>
   );
 }
 

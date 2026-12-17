@@ -170,6 +170,8 @@ export function FlashSaleCampaignForm(props: {
     dailyAllDay: dailyAllDay(),
     dailyStart: dailyStart(),
     dailyEnd: dailyEnd(),
+    // นับเวลาเฉพาะคน: the clock belongs to its ads landing page, so it is kept as it is.
+    personal: schedule() === "personal" ? props.initial?.personal : undefined,
     audience: fromAudienceDraft(audience()),
     combinableWith: fromCombinableDraft(combinable()),
     items: refs().map((r) => ({ productId: r.productId, flash: configOf(r.productId) })),
@@ -481,13 +483,33 @@ export function FlashSaleCampaignForm(props: {
                   options={[
                     { value: "range", label: "ช่วงเวลา", hint: "ขายราคาแฟลชเซลครั้งเดียว ตั้งแต่เวลาเริ่มถึงเวลาสิ้นสุด" },
                     { value: "daily", label: "รอบรายวัน", hint: "ขายทุกวันในเวลาเดิม เช่น 12:00-14:00 หรือทั้งวัน" },
+                    // Only a campaign made for an ads landing page has its own clock to keep.
+                    ...(props.initial?.personal
+                      ? [{ value: "personal" as const, label: "นับเวลาเฉพาะคน (แอด)", hint: "แต่ละคนนับเวลาของตัวเอง เริ่มเมื่อเปิดหน้าแอดครั้งแรก เห็นราคานี้เฉพาะคนที่มาจากแอด" }]
+                      : []),
                   ]}
                 />
               </div>
 
+              <Show when={schedule() === "personal" && props.initial?.personal}>
+                {(clock) => (
+                  <div class="flex flex-col gap-3">
+                    <p class="text-sm text-ink">
+                      ลูกค้าต้องเก็บคูปองและซื้อให้เสร็จภายใน {clock().minutes} นาที นับจากเปิดหน้าแอดครั้งแรก หมดเวลาแล้วราคากลับเป็นปกติ
+                    </p>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <TextField label="ยิงแอดตั้งแต่วันที่" type="date" value={period.startDate} onInput={(e) => setPeriod("startDate", e.currentTarget.value)} disabled={saving()} />
+                      <TextField label="ถึงวันที่" type="date" value={period.endDate} onInput={(e) => setPeriod({ endDate: e.currentTarget.value, endTime: "23:59" })} data-field="endDate" error={errors().endDate} disabled={saving()} />
+                    </div>
+                    <p class="text-xs text-ink-gray">เวลาประเทศไทย เว้นวันที่ว่างไว้ได้ ถ้าไม่ได้ตั้งจะเปิดดีลให้คนที่มาจากแอดจนกว่าจะปิดแคมเปญ</p>
+                  </div>
+                )}
+              </Show>
+
               <Show
                 when={schedule() === "daily"}
                 fallback={
+                  <Show when={schedule() !== "personal"}>
                   <PeriodFields
                     value={{ ...period }}
                     onChange={(patch) => setPeriod(patch)}
@@ -495,6 +517,7 @@ export function FlashSaleCampaignForm(props: {
                     disabled={saving()}
                     hint="เวลาประเทศไทย ราคาแฟลชเซลเริ่มและหยุดเองตามเวลาที่ตั้งไว้ การ์ดสินค้านับถอยหลังถึงเวลาสิ้นสุด"
                   />
+                  </Show>
                 }
               >
                 <div class="flex flex-col gap-3" data-field="dailyEnd">

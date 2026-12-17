@@ -645,7 +645,9 @@ export const isFeatured = (p: Pick<Product, "id">): boolean => p.id.startsWith("
  * (`flashSaleStartsAt` to `flashSaleEndsAt`) only counts while now is inside
  * it, so before its start and after its end the product isn't shown as flash sale.
  */
-export const isFlashSale = (p: { flashSaleEndsAt?: number; flashSaleStartsAt?: number; flashSaleDaily?: boolean }, now = Date.now()): boolean =>
+export const isFlashSale = (p: { flashSaleEndsAt?: number; flashSaleStartsAt?: number; flashSaleDaily?: boolean; flashSaleTone?: "ads" }, now = Date.now()): boolean =>
+  // An ads deal (`flashSaleTone`) has a countdown too, but it belongs to its landing page, not the Flash Sale listings.
+  !p.flashSaleTone &&
   !!p.flashSaleEndsAt && (!!p.flashSaleDaily || (p.flashSaleEndsAt > now && (!p.flashSaleStartsAt || p.flashSaleStartsAt <= now)));
 
 /** A one-off flash sale that's set up but hasn't started yet ("รอเริ่ม"). */
