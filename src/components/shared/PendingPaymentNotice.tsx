@@ -1,6 +1,7 @@
 import { createMemo, Show } from "solid-js";
 import { useAuth } from "~/lib/auth";
 import { createMockOrderRepository, createOrderHistory } from "~/lib/orderHistory";
+import { MOCK_ORDERS } from "~/lib/accountData";
 import { WarningIcon } from "../checkout/WarningIcon";
 import { Button } from "./Button";
 
@@ -8,11 +9,16 @@ import { Button } from "./Button";
  * Cart page + mini cart: the member has orders still "รอชำระเงิน" (e.g. they left Beam with Back).
  * Says so right at the top, with one tap to pay: one order goes straight to its pay page, several to
  * the "รอชำระเงิน" tab. Shown whether the cart is empty or not, so nobody pays twice by checking out again.
+ * Only for an order the shopper really left unpaid: the account's demo orders (ORD-2026-1037 stays
+ * "รอชำระเงิน" for the account page's review) never raise it, so it stays hidden until the real order API
+ * returns one.
  */
+const DEMO_ORDER_IDS = new Set(MOCK_ORDERS.map((o) => o.id));
+
 export function PendingPaymentNotice(props: { onNavigate?: () => void; class?: string }) {
   const auth = useAuth();
   const history = createOrderHistory(() => createMockOrderRepository());
-  const pending = createMemo(() => (auth.isAuthenticated() && history.ready() ? history.orders().filter((o) => o.status === "pending_payment") : []));
+  const pending = createMemo(() => (auth.isAuthenticated() && history.ready() ? history.orders().filter((o) => o.status === "pending_payment" && !DEMO_ORDER_IDS.has(o.id)) : []));
   const href = () => (pending().length === 1 ? `/account/orders/${pending()[0].id}/pay` : "/account?tab=pending_payment");
   return (
     <Show when={pending().length > 0}>

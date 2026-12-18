@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import { A } from "@solidjs/router";
-import { HomeIcon, TagIcon, CartIcon, UserIcon } from "./icons";
+import { HomeIcon, CartIcon, UserIcon } from "./icons";
+import couponIcon from "~/assets/icons/nav/coupon.svg";
 import { useCart } from "~/lib/cart";
 import { useNavigationContent } from "~/lib/navigationContent";
 
@@ -13,15 +14,16 @@ import { useNavigationContent } from "~/lib/navigationContent";
  * project's Desktop cutoff everywhere else); Desktop never mounts it at all
  * rather than hiding it, so it can't affect Desktop layout.
  *
- * "โปรโมชั่น" resolves through the *same* Navigation config Header's own
- * category row reads (`useNavigationContent`) — the Flash Sale item — and
- * falls back to `/promotion/flash-sale` if that item is ever hidden.
+ * "คูปอง" resolves through the *same* Navigation config Header's own
+ * category row reads (`useNavigationContent`), its คูปอง item, and falls
+ * back to `/coupons` if that item is ever hidden. Its icon is that menu's
+ * own blue coupon artwork, not a line icon.
  */
 export function BottomNav() {
   const cart = useCart();
   const navigation = useNavigationContent();
-  // "โปรโมชั่น" opens the Flash Sale page — the nav's Flash Sale item (same Navigation config), so an Admin change to it follows.
-  const promotionHref = () => navigation.visibleTree().find((item) => item.id === "nav-102")?.href ?? "/promotion/flash-sale";
+  // "คูปอง" opens the coupons page: the nav's คูปอง item (same Navigation config), so an Admin change to it follows.
+  const couponHref = () => navigation.visibleTree().find((item) => item.id === "nav-104")?.href ?? "/coupons";
 
   const itemClass =
     "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-ink-gray transition-colors duration-150 [&.active]:text-brand-pink";
@@ -36,9 +38,10 @@ export function BottomNav() {
         <HomeIcon class="size-6" />
         <span class="text-xs font-medium">หน้าแรก</span>
       </A>
-      <A href={promotionHref()} class={itemClass}>
-        <TagIcon class="size-6" />
-        <span class="text-xs font-medium">โปรโมชั่น</span>
+      <A href={couponHref()} class={itemClass}>
+        {/* The artwork fills only the middle of its 64px box: drawn at 30px (in a 24px slot) so it reads the size of the line icons. */}
+        <img src={couponIcon} alt="" aria-hidden="true" class="-my-[3px] size-[30px]" />
+        <span class="text-xs font-medium">คูปอง</span>
       </A>
       <A href="/cart" class={itemClass}>
         {/* Fly-to-cart target on tablet / mobile (see ~/lib/flyToCart). */}

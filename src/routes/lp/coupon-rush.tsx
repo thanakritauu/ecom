@@ -15,6 +15,9 @@ import { useCart } from "~/lib/cart";
 import { pushToast } from "~/lib/toast";
 import { createAdCouponTimer } from "~/lib/adCouponTimer";
 import { COUPON_RUSH } from "~/lib/adDealClock";
+import type { Coupon as StoreCoupon } from "~/lib/cartSelectors";
+import type { ProductSkuRef } from "~/lib/productSkuRef";
+import { EVERYONE_COUPON_BADGE } from "~/lib/marketingAudience";
 import glowEllipse from "~/assets/icons/coupon-glow-ellipse.svg";
 import rays from "~/assets/images/home/flash-sale-rays.png";
 
@@ -37,11 +40,38 @@ import rays from "~/assets/images/home/flash-sale-rays.png";
 const DURATION_MS = COUPON_RUSH.minutes * 60_000;
 
 const COUPONS: TicketCoupon[] = [
-  { id: "RUSH100", amountLabel: "ลด ฿100", minSpendLabel: "ขั้นต่ำ ฿299", audienceTag: "ทุกคน" },
-  { id: "RUSH15", amountLabel: "ลด 15%", capLabel: "ลดสูงสุด ฿150", minSpendLabel: "ขั้นต่ำ ฿599", audienceTag: "ทุกคน" },
-  { id: "RUSHSHIP", kind: "shipping", amountLabel: "ส่งฟรี", capLabel: "ทุกขนส่ง", minSpendLabel: "ไม่มีขั้นต่ำ", audienceTag: "ทุกคน" },
+  { id: "RUSH100", amountLabel: "ลด ฿100", minSpendLabel: "ขั้นต่ำ ฿299" },
+  { id: "RUSH15", amountLabel: "ลด 15%", capLabel: "ลดสูงสุด ฿150", minSpendLabel: "ขั้นต่ำ ฿599" },
+  { id: "RUSHSHIP", kind: "shipping", amountLabel: "ส่งฟรี", capLabel: "ทุกขนส่ง", minSpendLabel: "ไม่มีขั้นต่ำ" },
 ];
 const ALL_CODES = COUPONS.map((c) => c.id);
+
+/** What each ticket's detail sheet (the shared รายละเอียดคูปอง, same as Home) prices: the deal's products only, ending with the clock. */
+const RUSH_TERMS: Record<string, Pick<StoreCoupon, "kind" | "label" | "discountType" | "discount" | "maxDiscount" | "minSpend">> = {
+  RUSH100: { kind: "discount", label: "ลด ฿100", discountType: "baht", discount: 100, minSpend: 299 },
+  RUSH15: { kind: "discount", label: "ลด 15% (สูงสุด ฿150)", discountType: "percent", discount: 15, maxDiscount: 150, minSpend: 599 },
+  RUSHSHIP: { kind: "shipping", label: "ส่งฟรีทั้งหมด", discountType: "baht", discount: 0, minSpend: 0 },
+};
+const RUSH_SCOPE: ProductSkuRef[] = COUPON_RUSH.productIds.map((productId) => ({ productId, variantIds: [] }));
+const RUSH_EXTRA = `<p>ใช้ได้ภายใน ${COUPON_RUSH.minutes} นาทีนับจากเปิดหน้านี้ครั้งแรก รวมเวลาเก็บคูปองและชำระเงิน หมดเวลาแล้วใช้ไม่ได้</p>`;
+
+function rushSource(c: TicketCoupon, endsAt: number | undefined): StoreCoupon {
+  const expiresAt = new Date(endsAt ?? Date.now() + DURATION_MS).toISOString();
+  return {
+    ...RUSH_TERMS[c.id],
+    code: c.id,
+    amountLabel: c.amountLabel,
+    capLabel: c.capLabel,
+    usedCount: 0,
+    expiresAt,
+    expiresLabel: "หมดอายุแล้ว",
+    audienceLabel: EVERYONE_COUPON_BADGE,
+    productScope: c.kind === "shipping" ? undefined : RUSH_SCOPE,
+    // Stacks with the other two and with the deal's special price ("ใช้คู่กับคูปองได้").
+    combinableWith: ["flash_sale", "product_discount", "cart_deal", "gift_shipping", "coupon"],
+    extraConditions: RUSH_EXTRA,
+  };
+}
 
 const BIG_BUTTON = "w-full !px-8 !py-2 !text-lg !font-medium !leading-[normal] sm:!text-xl sm:!leading-[normal]";
 
@@ -93,7 +123,7 @@ export default function CouponRushLanding() {
   createEffect(on(auth.isAuthModalOpen, (open, wasOpen) => wasOpen && !open && !auth.isAuthenticated() && setPending(undefined), { defer: true }));
 
   const timerLabel = () =>
-    ({ collect: "รีบเก็บคูปอง ก่อนหมดเวลา!", collected: "ดีลราคาพิเศษเหลือเวลาอีก", missed: "หมดเวลาเก็บคูปองแล้ว", over: "คูปองหมดอายุแล้ว" })[timer.phase() ?? "collect"];
+    ({ collect: "รีบเก็บคูปอง ก่อนหมดเวลา", collected: "ดีลราคาพิเศษเหลือเวลาอีก", missed: "หมดเวลาเก็บคูปองแล้ว", over: "คูปองหมดอายุแล้ว" })[timer.phase() ?? "collect"];
 
   /**
    * Home's ticket rules: "เก็บ" (a guest signs in first), "ใช้คูปอง" once collected, the หมดอายุ stamp once it can't be used.
@@ -115,7 +145,7 @@ export default function CouponRushLanding() {
     });
     return (
       <CouponCard
-        coupon={{ ...p.coupon, expiryNote: note() }}
+        coupon={{ ...p.coupon, expiryNote: note(), source: rushSource(p.coupon, timer.endsAt()) }}
         wide
         collected={collected()}
         onCollect={async () => collectNow([p.coupon.id])}
@@ -215,9 +245,9 @@ export default function CouponRushLanding() {
               <h2 id="ad-products-heading" class="text-2xl font-bold leading-[normal] text-white sm:text-[28px] lg:text-[32px]">
                 {live() ? "กดให้ไว ลดซ้อน 2 ต่อ" : "สินค้าแนะนำ"}
               </h2>
-              <p class="whitespace-pre-line text-white">{/* "รีบช้อปก่อนหมดเวลา!" stays whole: a narrow phone breaks at the space, not inside the phrase. */}
+              <p class="whitespace-pre-line text-white">{/* "รีบช้อปก่อนหมดเวลา" stays whole: a narrow phone breaks at the space, not inside the phrase. */}
                 <Show when={live()} fallback="ราคาพิเศษหมดเวลาแล้ว">
-                  สินค้าราคาพิเศษ ใช้คู่กับคูปองได้ <span class="whitespace-nowrap">รีบช้อปก่อนหมดเวลา!</span>
+                  สินค้าราคาพิเศษ ใช้คู่กับคูปองได้ <span class="whitespace-nowrap">รีบช้อปก่อนหมดเวลา</span>
                 </Show></p>
             </div>
             <ProductRail products={products()} rows={2} flashSale />
