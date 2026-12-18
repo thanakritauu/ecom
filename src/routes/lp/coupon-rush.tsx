@@ -3,6 +3,7 @@ import { Header } from "~/components/shared/Header";
 import { Footer } from "~/components/shared/Footer";
 import { Container } from "~/components/shared/Container";
 import { Button } from "~/components/shared/Button";
+import { ChevronIcon } from "~/components/shared/ChevronIcon";
 import { CountdownFormatContext, CountdownTimer, createCountdown } from "~/components/shared/CountdownTimer";
 import { FlashSaleBar } from "~/components/shared/FlashSaleBar";
 import { CouponCard, type Coupon as TicketCoupon } from "~/components/shared/CouponCard";
@@ -73,7 +74,9 @@ function rushSource(c: TicketCoupon, endsAt: number | undefined): StoreCoupon {
   };
 }
 
-const BIG_BUTTON = "w-full !px-8 !py-2 !text-lg !font-medium !leading-[normal] sm:!text-xl sm:!leading-[normal]";
+/** The coupons page's "เก็บทั้งหมด" text button (`GROUP_COLLECT_TEXT`), with no underline until a mouse hovers it. */
+const COLLECT_ALL_TEXT =
+  "-my-2 flex min-h-11 shrink-0 items-center self-center px-1 text-base font-medium text-white decoration-white/60 underline-offset-4 lg:hover:underline lg:hover:decoration-white";
 
 export default function CouponRushLanding() {
   const auth = useAuth();
@@ -212,15 +215,23 @@ export default function CouponRushLanding() {
                 when={left() > 0}
                 fallback={
                   <Show when={timer.phase()}>
-                    <Button variant="white" class={BIG_BUTTON} onClick={toProducts}>
-                      {timer.phase() === "collected" ? "เลือกสินค้าราคาพิเศษ" : "ดูสินค้าทั้งหมด"}
-                    </Button>
+                    {/* Same text button as "เก็บคูปองทั้งหมด" in its place. Once collected, a down chevron (DSL ChevronIcon)
+                        nudges gently to say the products are just below; still for reduced motion. */}
+                    <button type="button" class={`${COLLECT_ALL_TEXT} gap-1`} onClick={toProducts}>
+                      <Show when={timer.phase() === "collected"} fallback="ดูสินค้าทั้งหมด">
+                        เลือกสินค้าราคาพิเศษ
+                        <span class="flex motion-safe:animate-nudge-down" aria-hidden="true">
+                          <ChevronIcon direction="down" class="size-5" />
+                        </span>
+                      </Show>
+                    </button>
                   </Show>
                 }
               >
-                <Button variant="white" class={BIG_BUTTON} onClick={() => tapCollect(ALL_CODES)}>
+                {/* The coupons page's text button (white, 44px tap area), centred under the tickets; underlined only on hover (desktop). */}
+                <button type="button" class={COLLECT_ALL_TEXT} onClick={() => tapCollect(ALL_CODES)}>
                   {`เก็บคูปองทั้งหมด (${left()})`}
-                </Button>
+                </button>
               </Show>
             </div>
 

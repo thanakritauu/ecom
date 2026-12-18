@@ -160,6 +160,10 @@ module.exports = {
           from: { transform: "translateY(0)" },
           to: { transform: "translateY(100%)" },
         },
+        "nudge-down": {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(4px)" },
+        },
         shimmer: {
           "0%": { backgroundPosition: "-400px 0" },
           "100%": { backgroundPosition: "400px 0" },
@@ -187,6 +191,7 @@ module.exports = {
         "modal-in": "modal-in 200ms ease-out",
         "modal-out": "modal-out 150ms ease-in",
         shimmer: "shimmer 1.5s ease-in-out infinite",
+        "nudge-down": "nudge-down 0.8s ease-in-out infinite",
       },
     },
   },
