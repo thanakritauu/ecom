@@ -4,6 +4,8 @@ import { Footer } from "~/components/shared/Footer";
 import { Container } from "~/components/shared/Container";
 import { Button } from "~/components/shared/Button";
 import { ChevronIcon } from "~/components/shared/ChevronIcon";
+import lineIcon from "~/assets/icons/social-line.svg";
+import { SOCIAL_LINKS } from "~/lib/siteInfo";
 import { CountdownFormatContext, CountdownTimer, createCountdown } from "~/components/shared/CountdownTimer";
 import { FlashSaleBar } from "~/components/shared/FlashSaleBar";
 import { CouponCard, type Coupon as TicketCoupon } from "~/components/shared/CouponCard";
@@ -78,7 +80,13 @@ function rushSource(c: TicketCoupon, endsAt: number | undefined): StoreCoupon {
 const COLLECT_ALL_TEXT =
   "-my-2 flex min-h-11 shrink-0 items-center self-center px-1 text-base font-medium text-white decoration-white/60 underline-offset-4 lg:hover:underline lg:hover:decoration-white";
 
-export default function CouponRushLanding() {
+/**
+ * The landing itself. `/lp/coupon-rush` renders it plain; `/lp/coupon-rush-line` is the same page (same campaign,
+ * same clock) with `lineButton`: an "แอดไลน์ @Charmiss" button left of the bottom bar's action.
+ */
+export function CouponRushLanding(props: { lineButton?: boolean }) {
+  // Beside the LINE button a phone has no room for two 16px labels: both drop to 14px below lg (the user's call).
+  const pairText = () => (props.lineButton ? "!px-3 !text-sm whitespace-nowrap lg:!px-6 lg:!text-base" : "");
   const auth = useAuth();
   const cart = useCart();
   const catalog = useProductCatalog();
@@ -286,32 +294,52 @@ export default function CouponRushLanding() {
               label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "เหลือเวลาอีก"}
               class="overflow-hidden rounded-media lg:flex-1"
             />
-            {/* Something in the cart (even before collecting) turns the button into ชำระเงิน; the hero keeps เก็บคูปองทั้งหมด. */}
-            <Show
-              when={cart.count() === 0}
-              fallback={
-                <Button href="/checkout" class="w-full lg:w-auto">
-                  ชำระเงิน
-                </Button>
-              }
-            >
-              <Show
-                when={timer.phase() === "collected"}
-                fallback={
-                  <Button class="w-full lg:w-auto" onClick={() => tapCollect(ALL_CODES)}>
-                    {`เก็บคูปองทั้งหมด (${left()})`}
-                  </Button>
-                }
-              >
-                <Button class="w-full lg:w-auto" onClick={toProducts}>
-                  เลือกสินค้าเลย
-                </Button>
+            <div class="flex gap-2 lg:contents">
+              {/* LINE version only: the LINE login button's look (AuthModal), opening LINE @Charmiss in a new tab. */}
+              <Show when={props.lineButton}>
+                <a
+                  href={SOCIAL_LINKS.line.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-pill bg-[#06c755] px-3 py-2 text-sm font-medium text-white transition-opacity duration-150 lg:gap-2 lg:px-6 lg:text-base lg:hover:opacity-90"
+                >
+                  <img src={lineIcon} alt="" class="size-5 shrink-0" />
+                  แอดไลน์ @Charmiss
+                </a>
               </Show>
-            </Show>
+              {/* Something in the cart (even before collecting) turns the button into ชำระเงิน; the hero keeps เก็บคูปองทั้งหมด. */}
+              <div class="flex min-w-0 flex-1 lg:flex-none">
+                <Show
+                  when={cart.count() === 0}
+                  fallback={
+                    <Button href="/checkout" class={`w-full lg:w-auto ${pairText()}`}>
+                      ชำระเงิน
+                    </Button>
+                  }
+                >
+                  <Show
+                    when={timer.phase() === "collected"}
+                    fallback={
+                      <Button class={`w-full lg:w-auto ${pairText()}`} onClick={() => tapCollect(ALL_CODES)}>
+                        {`เก็บคูปองทั้งหมด (${left()})`}
+                      </Button>
+                    }
+                  >
+                    <Button class={`w-full lg:w-auto ${pairText()}`} onClick={toProducts}>
+                      เลือกสินค้าเลย
+                    </Button>
+                  </Show>
+                </Show>
+              </div>
+            </div>
           </div>
         </div>
       </Show>
     </div>
     </CountdownFormatContext.Provider>
   );
+}
+
+export default function CouponRushPage() {
+  return <CouponRushLanding />;
 }
