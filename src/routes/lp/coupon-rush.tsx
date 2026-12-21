@@ -131,7 +131,7 @@ export default function CouponRushLanding() {
   /**
    * Home's ticket rules: "เก็บ" (a guest signs in first), "ใช้คูปอง" once collected, the หมดอายุ stamp once it can't be used.
    * The expiry line (red, like "หมดอายุวันนี้") is this ticket's own clock on the page's shared clock, mm:ss only
-   * (hundredths don't fit beside the minimum on a phone): "หมดเวลาใน 02:57" until it's collected, then "เหลือ 02:10" on the same clock (the ticket's own "เหลือ 2 วัน" wording).
+   * (hundredths don't fit beside the minimum on a phone): "หมดเวลาใน 02:57", the same wording before and after collecting.
    */
   const Ticket = (p: { coupon: TicketCoupon }) => {
     const collected = () => timer.isCollected(p.coupon.id);
@@ -144,7 +144,7 @@ export default function CouponRushLanding() {
     const note = createMemo(() => {
       if (!timer.phase()) return undefined;
       if (expired()) return { text: collected() ? "หมดอายุแล้ว" : "หมดเวลาเก็บ" };
-      return { text: `${collected() ? "เหลือ" : "หมดเวลาใน"} ${clockText()}`, urgent: true };
+      return { text: `หมดเวลาใน ${clockText()}`, urgent: true };
     });
     return (
       <CouponCard
@@ -254,7 +254,7 @@ export default function CouponRushLanding() {
           <Container width="wide" class="relative flex flex-col gap-3 sm:gap-4">
             <div class="flex flex-col items-center gap-1 text-center">
               <h2 id="ad-products-heading" class="text-2xl font-bold leading-[normal] text-white sm:text-[28px] lg:text-[32px]">
-                {live() ? "กดให้ไว ลดซ้อน 2 ต่อ" : "สินค้าแนะนำ"}
+                {live() ? "กดให้ไว ลด 2 ต่อ" : "สินค้าแนะนำ"}
               </h2>
               <p class="whitespace-pre-line text-white">{/* "รีบช้อปก่อนหมดเวลา" stays whole: a narrow phone breaks at the space, not inside the phrase. */}
                 <Show when={live()} fallback="ราคาพิเศษหมดเวลาแล้ว">
@@ -286,24 +286,25 @@ export default function CouponRushLanding() {
               label={timer.phase() === "collected" ? "ดีลราคาพิเศษเหลือเวลาอีก" : "เหลือเวลาอีก"}
               class="overflow-hidden rounded-media lg:flex-1"
             />
+            {/* Something in the cart (even before collecting) turns the button into ชำระเงิน; the hero keeps เก็บคูปองทั้งหมด. */}
             <Show
-              when={timer.phase() === "collected"}
+              when={cart.count() === 0}
               fallback={
-                <Button class="w-full lg:w-auto" onClick={() => tapCollect(ALL_CODES)}>
-                  {`เก็บคูปองทั้งหมด (${left()})`}
+                <Button href="/checkout" class="w-full lg:w-auto">
+                  ชำระเงิน
                 </Button>
               }
             >
               <Show
-                when={cart.count() > 0}
+                when={timer.phase() === "collected"}
                 fallback={
-                  <Button class="w-full lg:w-auto" onClick={toProducts}>
-                    เลือกสินค้าเลย
+                  <Button class="w-full lg:w-auto" onClick={() => tapCollect(ALL_CODES)}>
+                    {`เก็บคูปองทั้งหมด (${left()})`}
                   </Button>
                 }
               >
-                <Button href="/checkout" class="w-full lg:w-auto">
-                  ชำระเงิน ({cart.count()} ชิ้น)
+                <Button class="w-full lg:w-auto" onClick={toProducts}>
+                  เลือกสินค้าเลย
                 </Button>
               </Show>
             </Show>
