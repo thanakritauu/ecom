@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import { Header } from "~/components/shared/Header";
 import { Footer } from "~/components/shared/Footer";
@@ -56,6 +56,9 @@ import { FloatingOrderSummary } from "~/components/shared/FloatingOrderSummary";
 import { focusFirstInvalid } from "~/lib/validators";
 import { recordExternalCodeUse } from "~/lib/externalCodes";
 import { pushToast } from "~/lib/toast";
+import { AdDealBanner, adDealCartStates } from "~/components/shared/CartPromoBanners";
+import { AdDealExpiredSheet } from "~/components/checkout/AdDealExpiredSheet";
+import { markAdClockExpiryNoticeSeen, setAdClockHold } from "~/lib/adDealClock";
 
 /**
  * Figma node 146:8484. Reuses the exact same shared cart state and pricing
@@ -78,6 +81,12 @@ export default function CheckoutPage() {
   const subtotal = () => promos.pricing().subtotal;
   const promoDiscount = () => promos.pricing().promoDiscount;
   const pricedLines = () => promos.pricing().pricedLines;
+  // Ads deals (แฟลชเซล "นับเวลาเฉพาะคน") with products in this order: their countdown card sits at the top of the form,
+  // the same card as the cart's. Their prices and collected coupons run out with the clock (the catalog and
+  // `checkoutCoupons` follow it on their own); `AdDealExpiredSheet` says so once, with the new total.
+  const adDealsInOrder = createMemo(() => adDealCartStates(catalog.adDeals(), resolvedLines()));
+  const expiredDeals = () => adDealsInOrder().filter((d) => !d.live && !d.expiryNoticeSeen);
+  const closeExpiredNotice = () => expiredDeals().forEach((d) => markAdClockExpiryNoticeSeen(d.clockKey));
   const hasUnavailableItem = createMemo(() => resolvedLines().some(({ product }) => product.stockLeft !== undefined && product.stockLeft <= 0));
 
   // Phase 04 — saved addresses come through the address book (repository
@@ -286,6 +295,10 @@ export default function CheckoutPage() {
     // A member accepting this version: remembered for their next orders.
     const member = auth.user();
     if (member && !termsRemembered()) saveTermsAcceptance(member);
+    // ชำระเงิน pressed in time: the deal's price and coupons hold while this payment is open (released below).
+    adDealsInOrder()
+      .filter((d) => d.live)
+      .forEach((d) => setAdClockHold(d.clockKey, true));
     return true;
   };
 
@@ -299,6 +312,7 @@ export default function CheckoutPage() {
     const memberId = auth.user()?.id;
     if (memberId) recordExternalCodeUse(memberId, coupons().filter((c) => c.external).map((c) => c.code));
     const paid = { number: payment.orderNumber, total: payment.amount, coinsEarned, payment };
+    adDealsInOrder().forEach((d) => setAdClockHold(d.clockKey, false));
     setOrder(paid);
     cart.clearCart();
     // "ชำระเงินสำเร็จ" has its own URL; replace, so Back doesn't land on an emptied checkout.
@@ -314,6 +328,14 @@ export default function CheckoutPage() {
     onPaid,
     returnPath: () => "/checkout",
   });
+
+  // The hold lasts only while a payment is open: cancelled, failed, or none (e.g. a reload with no payment
+  // to pick up), and the deal runs on its clock again; past the deadline, the popup above explains.
+  createEffect(
+    on(payment.phase, (phase) => {
+      if (phase !== "waiting") adDealsInOrder().filter((d) => d.held).forEach((d) => setAdClockHold(d.clockKey, false));
+    }),
+  );
 
   return (
     <>
@@ -348,6 +370,13 @@ export default function CheckoutPage() {
               {/* Phones / tablets: form + order summary are one white card (no gap, summary continues below the form). */}
               <div class="flex flex-col lg:flex-row lg:items-start lg:gap-6">
                 <div ref={formColumn} class="flex min-w-0 flex-1 flex-col gap-6 rounded-t-card bg-white p-4 lg:rounded-card lg:p-6">
+                  <For each={adDealsInOrder()}>{(deal) => <AdDealBanner deal={deal} />}</For>
+                  <AdDealExpiredSheet
+                    open={expiredDeals().length > 0}
+                    onClose={closeExpiredNotice}
+                    hadCoupons={expiredDeals().some((d) => d.codes.length > 0)}
+                    total={totals().total}
+                  />
                   <Show when={addressBook.ready()} fallback={<AddressSkeleton />}>
                     {/* Same flow as the tax invoice: the chosen address in one card, "เปลี่ยน" to pick / add / edit in the popup. */}
                     <section aria-labelledby="shipping-address-heading" class="flex flex-col gap-3">

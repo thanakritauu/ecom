@@ -15,7 +15,19 @@ import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
  * The landing page writes it (`writeAdClock`); the catalog (prices, PDP bar) and the cart card read it.
  * Prototype only: the real expiry must be enforced by the backend.
  */
-export type AdClock = { firstSeenAt: number; collectedAt?: number; codes?: string[] };
+export type AdClock = {
+  firstSeenAt: number;
+  collectedAt?: number;
+  codes?: string[];
+  /**
+   * Set when the shopper presses ชำระเงิน in Checkout before the deadline: the deal (price and coupons)
+   * holds while that payment is open, even past the deadline. Cleared when the payment is cancelled,
+   * fails or goes through. Prototype stand-in for the backend's price lock.
+   */
+  heldAt?: number;
+  /** The Checkout "time's up" popup was shown for this clock (it shows once). */
+  expiryNoticeSeen?: boolean;
+};
 export type AdClockPhase = "collect" | "collected" | "missed" | "over";
 
 const storageKey = (clockKey: string) => `charmiss:ad-coupon:${clockKey}:v1`;
@@ -44,9 +56,27 @@ export function writeAdClock(clockKey: string, clock: AdClock | undefined) {
 /** Where the clock stands at `now`: its phase and the one moment every timer counts down to. */
 export function adClockWindow(clock: AdClock, durationMs: number, now = Date.now()): { phase: AdClockPhase; endsAt: number } {
   const endsAt = clock.firstSeenAt + durationMs;
-  const live = now < endsAt;
+  const live = now < endsAt || (clock.heldAt !== undefined && clock.heldAt < endsAt);
   if (clock.collectedAt !== undefined) return { phase: live ? "collected" : "over", endsAt };
   return { phase: live ? "collect" : "missed", endsAt };
+}
+
+/** Starts or ends Checkout's hold on the deal (see `heldAt`); a hold only starts while the deal is still live. */
+export function setAdClockHold(clockKey: string, held: boolean) {
+  const clock = readAdClock(clockKey);
+  if (!clock) return;
+  if (held) {
+    if (clock.heldAt === undefined) writeAdClock(clockKey, { ...clock, heldAt: Date.now() });
+  } else if (clock.heldAt !== undefined) {
+    const { heldAt: _released, ...rest } = clock;
+    writeAdClock(clockKey, rest);
+  }
+}
+
+/** Remembers that Checkout showed this clock's "time's up" popup, so it never shows twice. */
+export function markAdClockExpiryNoticeSeen(clockKey: string) {
+  const clock = readAdClock(clockKey);
+  if (clock && !clock.expiryNoticeSeen) writeAdClock(clockKey, { ...clock, expiryNoticeSeen: true });
 }
 
 export const isAdClockLive = (phase: AdClockPhase | undefined) => phase === "collect" || phase === "collected";

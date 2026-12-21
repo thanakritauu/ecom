@@ -14,7 +14,7 @@ import {
 import type { Product } from "./types";
 import { applyFlashPricing, type FlashPricedProduct } from "./flashSalePricing";
 import { flashCampaignBoundaries, flashCampaignPhase, flashCampaignRoundAt, FLASH_CAMPAIGNS_STORAGE_KEY, migrateFlashCampaigns, personalClockWindow, readStoredFlashCampaigns, type FlashSaleCampaign } from "./flashSaleCampaigns";
-import { isAdClockLive, isAdClockStorageKey } from "./adDealClock";
+import { isAdClockLive, isAdClockStorageKey, readAdClock } from "./adDealClock";
 import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
 import { GUEST_SHOPPER, matchesAudience, type Shopper } from "./marketingAudience";
 import { useAuth } from "./auth";
@@ -112,13 +112,39 @@ export function withLiveFlashSale(list: AdminProduct[], campaigns: FlashSaleCamp
  * `live`: the special price is on, counting down to `endsAt`. Not live: time is up, prices are back to
  * normal (the cart card says so).
  */
-export type AdDealState = { id: string; productIds: string[]; live: boolean; endsAt: number };
+export type AdDealState = {
+  id: string;
+  productIds: string[];
+  live: boolean;
+  endsAt: number;
+  /** The landing page's clock this deal runs on. */
+  clockKey: string;
+  /** Coupons the shopper collected on the landing page (`COUPON_RUSH`'s RUSH100, ...). */
+  codes: string[];
+  /** Checkout is holding the deal for an open payment (`AdClock.heldAt`). */
+  held: boolean;
+  /** Checkout already showed its "time's up" popup for this clock. */
+  expiryNoticeSeen: boolean;
+};
 
 export function adDealsFor(campaigns: FlashSaleCampaign[], shopper: Shopper, now = Date.now()): AdDealState[] {
   return campaigns.flatMap((c) => {
     if (c.schedule !== "personal" || flashCampaignPhase(c, now) !== "live" || !matchesAudience(c.audience, shopper)) return [];
     const w = personalClockWindow(c, now);
-    return w ? [{ id: c.id, productIds: c.items.map((i) => i.productId), live: isAdClockLive(w.phase), endsAt: w.endsAt }] : [];
+    const clock = c.personal ? readAdClock(c.personal.clockKey) : undefined;
+    if (!w || !c.personal || !clock) return [];
+    return [
+      {
+        id: c.id,
+        productIds: c.items.map((i) => i.productId),
+        live: isAdClockLive(w.phase),
+        endsAt: w.endsAt,
+        clockKey: c.personal.clockKey,
+        codes: clock.collectedAt !== undefined ? (clock.codes ?? []) : [],
+        held: clock.heldAt !== undefined,
+        expiryNoticeSeen: !!clock.expiryNoticeSeen,
+      },
+    ];
   });
 }
 

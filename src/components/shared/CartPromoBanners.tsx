@@ -100,6 +100,16 @@ export function AdDealBanner(props: { deal: AdDealCartState }) {
           </div>
         }
       >
+        <Show
+          when={!props.deal.held}
+          fallback={
+            // Checkout is holding the deal for the payment in progress: no countdown, it can't run out now.
+            <div class="flex min-w-0 flex-1 flex-col text-sm leading-[1.75]">
+              <p class="font-semibold">ล็อกราคาพิเศษไว้แล้ว</p>
+              <p>ชำระเงินให้เสร็จเพื่อรับราคานี้</p>
+            </div>
+          }
+        >
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <p class="text-sm font-semibold leading-[1.75]">ดีลราคาพิเศษเหลือเวลาอีก</p>
@@ -109,6 +119,7 @@ export function AdDealBanner(props: { deal: AdDealCartState }) {
           </div>
           <p class="text-sm">ราคาพิเศษ {props.deal.qty} ชิ้น ชำระเงินให้ทันเวลา</p>
         </div>
+        </Show>
       </Show>
     </div>
   );

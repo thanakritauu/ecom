@@ -18,9 +18,7 @@ import { useCart } from "~/lib/cart";
 import { pushToast } from "~/lib/toast";
 import { createAdCouponTimer } from "~/lib/adCouponTimer";
 import { COUPON_RUSH } from "~/lib/adDealClock";
-import type { Coupon as StoreCoupon } from "~/lib/cartSelectors";
-import type { ProductSkuRef } from "~/lib/productSkuRef";
-import { EVERYONE_COUPON_BADGE } from "~/lib/marketingAudience";
+import { rushCoupon } from "~/lib/adDealCoupons";
 import glowEllipse from "~/assets/icons/coupon-glow-ellipse.svg";
 import rays from "~/assets/images/home/flash-sale-rays.png";
 
@@ -49,32 +47,8 @@ const COUPONS: TicketCoupon[] = [
 ];
 const ALL_CODES = COUPONS.map((c) => c.id);
 
-/** What each ticket's detail sheet (the shared รายละเอียดคูปอง, same as Home) prices: the deal's products only, ending with the clock. */
-const RUSH_TERMS: Record<string, Pick<StoreCoupon, "kind" | "label" | "discountType" | "discount" | "maxDiscount" | "minSpend">> = {
-  RUSH100: { kind: "discount", label: "ลด ฿100", discountType: "baht", discount: 100, minSpend: 299 },
-  RUSH15: { kind: "discount", label: "ลด 15% (สูงสุด ฿150)", discountType: "percent", discount: 15, maxDiscount: 150, minSpend: 599 },
-  RUSHSHIP: { kind: "shipping", label: "ส่งฟรีทั้งหมด", discountType: "baht", discount: 0, minSpend: 0 },
-};
-const RUSH_SCOPE: ProductSkuRef[] = COUPON_RUSH.productIds.map((productId) => ({ productId, variantIds: [] }));
-const RUSH_EXTRA = `<p>ใช้ได้ภายใน ${COUPON_RUSH.minutes} นาทีนับจากเปิดหน้านี้ครั้งแรก รวมเวลาเก็บคูปองและชำระเงิน หมดเวลาแล้วใช้ไม่ได้</p>`;
-
-function rushSource(c: TicketCoupon, endsAt: number | undefined): StoreCoupon {
-  const expiresAt = new Date(endsAt ?? Date.now() + DURATION_MS).toISOString();
-  return {
-    ...RUSH_TERMS[c.id],
-    code: c.id,
-    amountLabel: c.amountLabel,
-    capLabel: c.capLabel,
-    usedCount: 0,
-    expiresAt,
-    expiresLabel: "หมดอายุแล้ว",
-    audienceLabel: EVERYONE_COUPON_BADGE,
-    productScope: c.kind === "shipping" ? undefined : RUSH_SCOPE,
-    // Stacks with the other two and with the deal's special price ("ใช้คู่กับคูปองได้").
-    combinableWith: ["flash_sale", "product_discount", "cart_deal", "gift_shipping", "coupon"],
-    extraConditions: RUSH_EXTRA,
-  };
-}
+/** Each ticket's detail sheet (the shared รายละเอียดคูปอง, same as Home): the same coupon Checkout applies, ending with the clock. */
+const rushSource = (c: TicketCoupon, endsAt: number | undefined) => rushCoupon(c.id, endsAt ?? Date.now() + DURATION_MS);
 
 /** The coupons page's "เก็บทั้งหมด" text button (`GROUP_COLLECT_TEXT`), with no underline until a mouse hovers it. */
 const COLLECT_ALL_TEXT =

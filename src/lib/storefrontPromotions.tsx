@@ -17,6 +17,7 @@ import { MOCK_ORDERS as ADMIN_MOCK_ORDERS } from "./adminOrders";
 import { priceCart } from "./promotionEngine";
 import { couponAudienceBadge, couponAudienceBlock, couponAudienceOnly, couponAudienceTag, matchesAudience, type Shopper } from "./marketingAudience";
 
+import { adDealCoupons } from "./adDealCoupons";
 import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
 import { COUPONS_STORAGE_KEY, PROMOTIONS_STORAGE_KEY, readStoredMarketing, readStoredPromotions } from "./storefrontMarketingStore";
 export { MARKETING_CHANGED_EVENT, COUPONS_STORAGE_KEY, PROMOTIONS_STORAGE_KEY };
@@ -90,7 +91,7 @@ export function StorefrontPromotionsProvider(props: { children: JSX.Element }) {
   const [usageOrders, setUsageOrders] = createSignal<UsageOrder[]>(ADMIN_MOCK_ORDERS);
 
   // กลุ่มลูกค้า: the same shopper the catalog prices flash sales for.
-  const { shopper } = useProductCatalog();
+  const { shopper, adDeals } = useProductCatalog();
 
   onMount(() => {
     const refresh = () => {
@@ -120,7 +121,11 @@ export function StorefrontPromotionsProvider(props: { children: JSX.Element }) {
   // `audienceBlock`, so Home shows "ไม่ตรงเงื่อนไข" and Checkout lists it under "ทั้งหมด" only.
   const liveCoupons = createMemo(() => allCoupons().filter((c) => isMarketingLive(c, now())));
   const homeCoupons = createMemo(() => liveCoupons().filter((c) => c.showOnHome).map((c) => toStorefrontCoupon(c, usageOrders(), shopper())));
-  const checkoutCoupons = createMemo(() => liveCoupons().filter((c) => c.showAtCheckout).map((c) => toStorefrontCoupon(c, usageOrders(), shopper())));
+  // Plus the ads deal's coupons this shopper collected on its landing page, while the deal is live (`adDealCoupons`).
+  const checkoutCoupons = createMemo(() => [
+    ...liveCoupons().filter((c) => c.showAtCheckout).map((c) => toStorefrontCoupon(c, usageOrders(), shopper())),
+    ...adDealCoupons(adDeals()),
+  ]);
   // Typed codes: every switched-on coupon, so one outside the shopper's group is refused with its reason (`audienceBlock`) instead of "not found".
   const codeCoupons = createMemo(() => allCoupons().filter((c) => c.status === "active").map((c) => toStorefrontCoupon(c, usageOrders(), shopper())));
 
