@@ -101,6 +101,12 @@ export function CouponRushLanding(props: { lineButton?: boolean }) {
   let grid: HTMLElement | undefined;
   const toProducts = () => grid?.scrollIntoView({ behavior: "smooth", block: "start" });
   // Same rule as the PDP's sticky bar: the bottom bar shows once the hero's buttons leave the screen.
+  // Review aid, like the clock's ?reset=1: a reset link also empties the cart so each demo starts clean.
+  // Plain links (the ones ads use) never touch a shopper's cart. Remove before launch.
+  onMount(() => {
+    if (new URLSearchParams(location.search).has("reset")) cart.clearCart();
+  });
+
   let heroActions: HTMLDivElement | undefined;
   const [heroOut, setHeroOut] = createSignal(false);
   onMount(() => {
