@@ -14,7 +14,8 @@ export const CONTACT = {
 
 /** Official profiles — LINE first (Footer order). External links: open in a new tab. */
 export const SOCIAL_LINKS = {
-  line: { label: "LINE", href: "https://page.line.me/576hvccn" },
+  // The add-friend link: phones open the LINE app, desktop shows the QR to scan.
+  line: { label: "LINE", href: "https://line.me/R/ti/p/@576hvccn" },
   instagram: { label: "Instagram", href: "https://www.instagram.com/charmiss.cosmetics/" },
   tiktok: { label: "TikTok", href: "https://www.tiktok.com/@charmiss_official" },
   facebook: { label: "Facebook", href: "https://www.facebook.com/Charmiss" },
