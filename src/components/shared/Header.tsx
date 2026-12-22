@@ -21,6 +21,7 @@ const MobileSearchOverlay = clientOnly(() =>
 const AuthModal = clientOnly(() => import("./AuthModal").then((m) => ({ default: m.AuthModal })));
 import { useCart } from "~/lib/cart";
 import { createDialogOpenState } from "~/lib/focusRestore";
+import { useLineCta } from "~/lib/lineCta";
 import { useNavigationContent } from "~/lib/navigationContent";
 import { NavIcon } from "./NavIcon";
 import logo from "~/assets/icons/logo-charmiss.svg";
@@ -46,6 +47,7 @@ let navScrollLeft = 0;
 
 export function Header(props: { minimal?: boolean }) {
   const cart = useCart();
+  const line = useLineCta();
   const navigation = useNavigationContent();
   let navRail: HTMLElement | undefined;
   // Restore the row where the shopper left it; if the current page's menu is out of view, bring it to the middle.
@@ -128,7 +130,7 @@ export function Header(props: { minimal?: boolean }) {
           </Show>
 
           {/* 10px closer to the menu icon on 384-401px phones: room for the LINE pill's words. */}
-          <A href="/" class="shrink-0" classList={{ "min-[384px]:max-[401px]:-ml-2.5": !props.minimal }}>
+          <A href="/" class="shrink-0" classList={{ "min-[384px]:max-[401px]:-ml-2.5": !props.minimal && line()?.pillEnabled !== false }}>
             <img src={logo} alt="Charmiss" class="h-6 lg:h-8" />
           </A>
 

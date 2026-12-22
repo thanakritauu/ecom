@@ -111,7 +111,7 @@ export const adminNavGroups: AdminNavGroup[] = [
       { label: "แถบประกาศด้านบน", href: "/admin/notifications", icon: BellIcon },
       { label: "ส่วนท้ายเว็บไซต์", href: "/admin/content/footer", icon: LayersIcon },
       { label: "Popup", href: "/admin/content/popup", icon: CampaignFlagIcon },
-      // The "แอดไลน์" banner on ชำระเงินสำเร็จ (`lineCta.ts`).
+      // The "แอดไลน์" banner on ชำระเงินสำเร็จ and the pill after the header logo (`lineCta.ts`).
       { label: "เพิ่มเพื่อนไลน์", href: "/admin/content/line", icon: CustomersIcon },
     ],
   },
