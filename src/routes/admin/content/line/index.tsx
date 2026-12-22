@@ -22,7 +22,7 @@ const bare = (c: LineCtaContent) => JSON.stringify({ ...c, updatedAt: undefined 
 
 /** Measured, not counted: Thai vowels and tone marks add letters but no width. */
 let measureCtx: CanvasRenderingContext2D | null | undefined;
-const pillFont = () => `500 10px ${getComputedStyle(document.body).fontFamily}`;
+const pillFont = () => `500 12px ${getComputedStyle(document.body).fontFamily}`;
 function fitsPill(text: string): boolean {
   measureCtx ??= document.createElement("canvas").getContext("2d");
   if (!measureCtx) return true;

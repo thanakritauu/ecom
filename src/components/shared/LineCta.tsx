@@ -23,11 +23,8 @@ export function LineBanner(props: { content: LineCtaContent }) {
 
 /**
  * The แอดไลน์ pill in the free space after the logo (below `lg`; from there the search bar fills it). It fits what each
- * width leaves: LINE's icon alone from 360px, the words from 384px, icon and words from 428px.
- * The margins let it use the empty edge inside the search button, so the icons on the right never move; from 384 to
- * 401px `Header` also moves the logo 10px left to make room.
- * 10px words: "รับโปรก่อนใคร" at 12px is too wide for the 384 to 401px phones.
- * The icon is 16px next to the words and 20px alone.
+ * width leaves: LINE's icon alone, the words from 360px (11px, then 12px from 375px), icon and words from 390px.
+ * The margins let it use the empty edge inside the search button, so the icons on the right never move.
  * The same on every page, Checkout and ชำระเงินสำเร็จ included. Words and on/off come from Admin (/admin/content/line).
  */
 export function LinePill() {
@@ -41,7 +38,7 @@ export function LinePill() {
           rel="noopener noreferrer"
           aria-label="เพิ่มเพื่อน LINE Charmiss"
           data-line-pill
-          class="relative h-11 shrink-0 items-center lg:hidden -ml-2 -mr-3.5 hidden min-[360px]:flex min-[375px]:-ml-1 min-[375px]:-mr-3 min-[384px]:-ml-2 min-[384px]:-mr-5 min-[402px]:-ml-1.5 min-[480px]:mx-0"
+          class="relative -ml-1 -mr-3 flex h-11 shrink-0 items-center min-[360px]:-ml-1.5 min-[360px]:-mr-4 min-[375px]:-ml-1 min-[375px]:-mr-3 min-[390px]:-ml-1.5 min-[390px]:-mr-4 min-[402px]:-ml-0.5 min-[402px]:-mr-3 min-[428px]:mx-0 lg:hidden"
         >
           <LinePillBody texts={content().pillTexts} />
         </a>
@@ -54,11 +51,11 @@ export function LinePill() {
 export function LinePillBody(props: { texts: string[] }) {
   return (
     <span
-      class="flex h-7 items-center gap-1 rounded-pill bg-white text-[10px] font-medium text-brand-pink px-1 min-[384px]:px-[3px] min-[390px]:px-1.5 min-[428px]:pl-2 min-[428px]:pr-2.5 min-[480px]:pr-3"
+      class="flex h-7 items-center gap-1 rounded-pill bg-white px-1 text-[11px] font-medium text-brand-pink min-[360px]:px-1.5 min-[375px]:px-2 min-[375px]:text-xs min-[390px]:pl-1.5 min-[402px]:pl-2 min-[402px]:pr-2.5"
       aria-hidden="true"
     >
-      <img src={lineIcon} alt="" class="shrink-0 size-5 min-[384px]:hidden min-[428px]:block min-[428px]:size-4" />
-      <PillTexts texts={props.texts.map((t) => t.trim()).filter(Boolean)} class="hidden min-[384px]:grid" />
+      <img src={lineIcon} alt="" class="size-5 shrink-0 min-[360px]:hidden min-[390px]:block min-[390px]:size-[18px]" />
+      <PillTexts texts={props.texts.map((t) => t.trim()).filter(Boolean)} class="hidden min-[360px]:grid" />
     </span>
   );
 }

@@ -19,8 +19,8 @@ export type LineCtaContent = {
   updatedAt?: string;
 };
 
-/** The widest words the pill can show on a 384px phone, at its 10px medium text. "รับโปรก่อนใคร" just fits. */
-export const LINE_PILL_TEXT_MAX_PX = 61;
+/** The widest words the pill can show, at its 12px medium text (measured for a 390px phone). "รับโปรก่อนใคร" just fits. */
+export const LINE_PILL_TEXT_MAX_PX = 73;
 
 /** The picture's size: 3:1, over 3x the largest it is shown at (528 x 176). */
 export const LINE_BANNER_SIZE = { width: 1920, height: 640 } as const;
