@@ -32,9 +32,9 @@ const PILL_TEXTS = ["แอดไลน์ตอนนี้", "รับโป�
  * 401px `Header` also moves the logo 10px left to make room.
  * 10px words: "รับโปรก่อนใคร" at 12px is too wide for the 384 to 401px phones.
  * The icon is 16px next to the words and 20px alone.
- * `roomy`: the `minimal` header (Checkout, ชำระเงินสำเร็จ) has no menu or search button, so the words fit at every width and the icon from 360px.
+ * The same on every page, Checkout and ชำระเงินสำเร็จ included.
  */
-export function LinePill(props: { roomy?: boolean }) {
+export function LinePill() {
   const line = useLineCta();
   return (
     <a
@@ -43,20 +43,14 @@ export function LinePill(props: { roomy?: boolean }) {
       rel="noopener noreferrer"
       aria-label="เพิ่มเพื่อน LINE Charmiss"
       data-line-pill
-      class={`relative h-11 shrink-0 items-center lg:hidden ${
-        props.roomy
-          ? "flex"
-          : "-ml-2 -mr-3.5 hidden min-[360px]:flex min-[375px]:-ml-1 min-[375px]:-mr-3 min-[384px]:-ml-2 min-[384px]:-mr-5 min-[402px]:-ml-1.5 min-[480px]:mx-0"
-      }`}
+      class="relative h-11 shrink-0 items-center lg:hidden -ml-2 -mr-3.5 hidden min-[360px]:flex min-[375px]:-ml-1 min-[375px]:-mr-3 min-[384px]:-ml-2 min-[384px]:-mr-5 min-[402px]:-ml-1.5 min-[480px]:mx-0"
     >
       <span
-        class={`flex h-7 items-center gap-1 rounded-pill bg-white text-[10px] font-medium text-brand-pink ${
-          props.roomy ? "px-2 min-[360px]:pr-3" : "px-1 min-[384px]:px-[3px] min-[390px]:px-1.5 min-[428px]:pl-2 min-[428px]:pr-2.5 min-[480px]:pr-3"
-        }`}
+        class="flex h-7 items-center gap-1 rounded-pill bg-white text-[10px] font-medium text-brand-pink px-1 min-[384px]:px-[3px] min-[390px]:px-1.5 min-[428px]:pl-2 min-[428px]:pr-2.5 min-[480px]:pr-3"
         aria-hidden="true"
       >
-        <img src={lineIcon} alt="" class={`shrink-0 ${props.roomy ? "hidden size-4 min-[360px]:block" : "size-5 min-[384px]:hidden min-[428px]:block min-[428px]:size-4"}`} />
-        <PillTexts class={props.roomy ? "grid" : "hidden min-[384px]:grid"} />
+        <img src={lineIcon} alt="" class="shrink-0 size-5 min-[384px]:hidden min-[428px]:block min-[428px]:size-4" />
+        <PillTexts class="hidden min-[384px]:grid" />
       </span>
     </a>
   );

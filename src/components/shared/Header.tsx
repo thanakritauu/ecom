@@ -132,7 +132,7 @@ export function Header(props: { minimal?: boolean }) {
             <img src={logo} alt="Charmiss" class="h-6 lg:h-8" />
           </A>
 
-          <LinePill roomy={props.minimal} />
+          <LinePill />
           <Show when={!props.minimal}>
             <div class="hidden flex-1 lg:block">
               <SearchBar tone="onDark" />
