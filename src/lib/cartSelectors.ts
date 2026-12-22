@@ -216,7 +216,20 @@ export type Coupon = {
   combinableWith?: CombinableKind[];
   /** โค้ดจากภายนอก (`externalCodes.ts`): typed in only, members only, never with another coupon, never collected. */
   external?: boolean;
+  /** An ads deal's coupon (`adDealCoupons`): the campaign the shopper collected it from. */
+  adDealId?: string;
+  /** "ใช้เฉพาะสินค้าดีลนี้": while it can be used, Checkout applies it by itself and offers only its own deal's coupons (`dealLockedCoupons`). */
+  dealOnly?: boolean;
 };
+
+/**
+ * The coupons an order may use when an "ใช้เฉพาะสินค้าดีลนี้" coupon can be used on it: that deal's own ones
+ * (its คูปองส่งฟรี included), nothing else. Undefined = no such coupon here, every coupon is offered as usual.
+ */
+export function dealLockedCoupons(offered: Coupon[], usable: (c: Coupon) => boolean): Coupon[] | undefined {
+  const deals = new Set(offered.filter((c) => c.dealOnly && usable(c)).map((c) => c.adDealId));
+  return deals.size > 0 ? offered.filter((c) => c.adDealId !== undefined && deals.has(c.adDealId)) : undefined;
+}
 
 const THAI_SHORT_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 

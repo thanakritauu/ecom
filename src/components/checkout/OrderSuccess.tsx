@@ -2,6 +2,8 @@ import { For, Show } from "solid-js";
 import { isServer } from "solid-js/web";
 import { Button } from "../shared/Button";
 import { formatTHB } from "../shared/PriceDisplay";
+import { LineBanner } from "../shared/LineCta";
+import { useLineCta } from "~/lib/lineCta";
 import { METHOD_ICONS } from "./paymentMarks";
 import type { PaidResult } from "./checkoutPayment";
 import coinMark from "~/assets/icons/charmiss-coin.png";
@@ -32,8 +34,9 @@ export function readOrderSuccess(orderNumber: string): OrderSuccessData | undefi
 
 /** "ชำระเงินสำเร็จ": order number, amount paid, payment method and the คะแนน it earns (members only). */
 export function OrderSuccess(props: OrderSuccessData & { isMember: boolean }) {
+  const line = useLineCta();
   return (
-    <div class="mx-auto flex w-full max-w-[560px] flex-col items-center justify-center gap-4 rounded-card bg-white px-4 py-12 text-center shadow-card sm:py-16" role="status">
+    <div class="mx-auto flex w-full max-w-[560px] flex-col items-center justify-center gap-4 rounded-card bg-white p-4 text-center shadow-card" role="status">
       {/* Pops in, a soft ring pulses out once, then the DSL tick draws itself (app.css `success-check-*`; still under reduced motion). */}
       <div class="relative flex size-16 items-center justify-center" aria-hidden="true">
         <span class="success-check-ring absolute inset-0 rounded-pill bg-success/30" />
@@ -54,6 +57,8 @@ export function OrderSuccess(props: OrderSuccessData & { isMember: boolean }) {
           <dt class="text-ink-gray">ยอดชำระ</dt>
           <dd class="font-semibold text-brand-pink">{formatTHB(props.total)}</dd>
         </div>
+        {/* ฿0 orders never went through a payment method. */}
+        <Show when={props.total > 0}>
         <div class="flex justify-between gap-3">
           <dt class="text-ink-gray">ช่องทางชำระเงิน</dt>
           <dd class="flex flex-col items-end gap-1 text-right text-ink">
@@ -71,6 +76,7 @@ export function OrderSuccess(props: OrderSuccessData & { isMember: boolean }) {
             </Show>
           </dd>
         </div>
+        </Show>
       </dl>
       {/* คะแนน Charmiss Club is a member-account balance (`auth.tsx`'s `User.coinBalance`)
           — a guest checkout has no account to credit, so this only shows once
@@ -90,6 +96,14 @@ export function OrderSuccess(props: OrderSuccessData & { isMember: boolean }) {
           กลับไปช้อปต่อ
         </Button>
       </div>
+      {/* แอดไลน์ (Admin: เพิ่มเพื่อนไลน์): only here, once nothing is left to pay for. */}
+      <Show when={line()?.enabled && line()}>
+        {(content) => (
+          <div class="mt-2 w-full">
+            <LineBanner content={content()} />
+          </div>
+        )}
+      </Show>
     </div>
   );
 }

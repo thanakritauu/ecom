@@ -6,7 +6,6 @@ import {
   couponUsageCount,
   isMarketingLive,
   isStorefrontPromotion,
-  normalizeCoupons,
   type Coupon as AdminCoupon,
   type Promotion,
 } from "./adminMarketing";
@@ -17,9 +16,9 @@ import { MOCK_ORDERS as ADMIN_MOCK_ORDERS } from "./adminOrders";
 import { priceCart } from "./promotionEngine";
 import { couponAudienceBadge, couponAudienceBlock, couponAudienceOnly, couponAudienceTag, matchesAudience, type Shopper } from "./marketingAudience";
 
-import { adDealCoupons } from "./adDealCoupons";
+import { adDealCoupons, type AdsCoupon } from "./adDealCoupons";
 import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
-import { COUPONS_STORAGE_KEY, PROMOTIONS_STORAGE_KEY, readStoredMarketing, readStoredPromotions } from "./storefrontMarketingStore";
+import { COUPONS_STORAGE_KEY, PROMOTIONS_STORAGE_KEY, readStoredCoupons, readStoredPromotions } from "./storefrontMarketingStore";
 export { MARKETING_CHANGED_EVENT, COUPONS_STORAGE_KEY, PROMOTIONS_STORAGE_KEY };
 
 /** Where `adminOrderStore` keeps the order list (`{ version, orders }`). Read-only here. */
@@ -59,7 +58,7 @@ function toStorefrontCoupon(c: AdminCoupon, orders: UsageOrder[], shopper: Shopp
     extraConditions: c.extraConditions,
     productScope: c.productScope,
   });
-  return { ...coupon, audienceBlock: couponAudienceBlock(c.audience, shopper), audienceLabel: couponAudienceBadge(c.audience), audienceTag: couponAudienceTag(c.audience), audienceOnly: couponAudienceOnly(c.audience), combinableWith: c.combinableWith };
+  return { ...coupon, audienceBlock: couponAudienceBlock(c.audience, shopper), audienceLabel: couponAudienceBadge(c.audience), audienceTag: couponAudienceTag(c.audience), audienceOnly: couponAudienceOnly(c.audience), combinableWith: c.combinableWith, dealOnly: c.dealOnly };
 }
 
 type StorefrontPromotionsValue = {
@@ -71,6 +70,8 @@ type StorefrontPromotionsValue = {
   checkoutCoupons: Accessor<Coupon[]>;
   /** Every switched-on coupon, for typed codes (the picker tells "not started" / "expired" apart from "not found"). */
   codeCoupons: Accessor<Coupon[]>;
+  /** Live "ใช้เฉพาะหน้าแอด" coupons, for the ads landing page (`campaignCoupons` picks its campaign's). */
+  adsCoupons: Accessor<AdsCoupon[]>;
   /** Who is shopping (guest / new / returning, member tier): decides which promotions and coupons apply (`matchesAudience`). */
   shopper: Accessor<Shopper>;
 };
@@ -96,7 +97,7 @@ export function StorefrontPromotionsProvider(props: { children: JSX.Element }) {
   onMount(() => {
     const refresh = () => {
       setAllPromotions(readStoredPromotions());
-      setAllCoupons(readStoredMarketing(COUPONS_STORAGE_KEY, buildMockCoupons, normalizeCoupons));
+      setAllCoupons(readStoredCoupons());
       setUsageOrders(readOrdersForUsage());
       setNow(Date.now());
     };
@@ -122,15 +123,21 @@ export function StorefrontPromotionsProvider(props: { children: JSX.Element }) {
   const liveCoupons = createMemo(() => allCoupons().filter((c) => isMarketingLive(c, now())));
   const homeCoupons = createMemo(() => liveCoupons().filter((c) => c.showOnHome).map((c) => toStorefrontCoupon(c, usageOrders(), shopper())));
   // Plus the ads deal's coupons this shopper collected on its landing page, while the deal is live (`adDealCoupons`).
+  const adsCoupons = createMemo((): AdsCoupon[] => liveCoupons().filter((c) => c.adsOnly).map((c) => ({ id: c.id, coupon: toStorefrontCoupon(c, usageOrders(), shopper()) })));
+  const collectedAdCoupons = createMemo(() => adDealCoupons(adDeals(), adsCoupons()));
   const checkoutCoupons = createMemo(() => [
     ...liveCoupons().filter((c) => c.showAtCheckout).map((c) => toStorefrontCoupon(c, usageOrders(), shopper())),
-    ...adDealCoupons(adDeals()),
+    ...collectedAdCoupons(),
   ]);
   // Typed codes: every switched-on coupon, so one outside the shopper's group is refused with its reason (`audienceBlock`) instead of "not found".
-  const codeCoupons = createMemo(() => allCoupons().filter((c) => c.status === "active").map((c) => toStorefrontCoupon(c, usageOrders(), shopper())));
+  // An ads-only code works only for a shopper who collected it and whose clock is running; for anyone else it's "not found".
+  const codeCoupons = createMemo(() => [
+    ...allCoupons().filter((c) => c.status === "active" && !c.adsOnly).map((c) => toStorefrontCoupon(c, usageOrders(), shopper())),
+    ...collectedAdCoupons(),
+  ]);
 
   return (
-    <StorefrontPromotionsContext.Provider value={{ promotions, homeCoupons, checkoutCoupons, codeCoupons, shopper }}>{props.children}</StorefrontPromotionsContext.Provider>
+    <StorefrontPromotionsContext.Provider value={{ promotions, homeCoupons, checkoutCoupons, codeCoupons, adsCoupons, shopper }}>{props.children}</StorefrontPromotionsContext.Provider>
   );
 }
 

@@ -14,7 +14,12 @@ import type { ProductSkuRef } from "~/lib/productSkuRef";
 import { useAdminProducts, type AdminProduct } from "~/lib/adminProductStore";
 import { useAdminMarketing } from "~/lib/adminMarketingStore";
 import { formatAdminCurrency } from "~/lib/adminDashboard";
-import { formatCombinable } from "~/lib/adminMarketing";
+import { DEAL_ONLY_CAMPAIGN_KINDS, formatCombinable, formatCouponDiscount, formatCouponMinSpend, marketingPhase, MARKETING_PHASE_META } from "~/lib/adminMarketing";
+import { MAX_AD_COUPONS, newAdClockKey } from "~/lib/adDealClock";
+import { useAdminContent } from "~/lib/adminContentStore";
+import { promotionPageHref, PROMOTION_PAGE_STATUS_META } from "~/lib/adminContent";
+import { adDealSettings, isAdSectionType } from "~/lib/pageSections";
+import { StatusBadge } from "~/components/admin/StatusBadge";
 import { formatAudience } from "~/lib/marketingAudience";
 import { pushToast } from "~/lib/toast";
 import {
@@ -102,6 +107,21 @@ export function FlashSaleCampaignForm(props: {
   const [dailyAllDay, setDailyAllDay] = createSignal(props.initial?.dailyAllDay ?? true);
   const [dailyStart, setDailyStart] = createSignal(props.initial?.dailyStart ?? "12:00");
   const [dailyEnd, setDailyEnd] = createSignal(props.initial?.dailyEnd ?? "14:00");
+  // นับเวลาเฉพาะคน (แอด): each shopper's minutes, and the landing page's coupons in ticket order.
+  const [minutes, setMinutes] = createSignal(str(props.initial?.personal?.minutes ?? 3));
+  /** The clock belongs to this campaign: kept once made, so shoppers already counting keep their time. */
+  const clockKey = props.initial?.personal?.clockKey ?? newAdClockKey();
+  const content = useAdminContent();
+  /** หน้าแคมเปญ whose ads sections run on this campaign. */
+  const adPages = () => content.pages().filter((p) => p.sections.some((s) => isAdSectionType(s.type) && adDealSettings(s).campaignId === props.initial?.id));
+  const [couponIds, setCouponIds] = createSignal<string[]>(props.initial?.personal?.couponIds ?? []);
+  const adsCoupons = () => marketing.coupons.items().filter((c) => c.adsOnly);
+  /** The ticked ones that still exist (one may have been removed, or is no longer ใช้เฉพาะหน้าแอด). */
+  const pickedCoupons = () => couponIds().filter((id) => adsCoupons().some((c) => c.id === id));
+  const pickedDiscounts = () => adsCoupons().filter((c) => pickedCoupons().includes(c.id) && c.kind !== "shipping");
+  /** One of its coupons is "ใช้เฉพาะสินค้าดีลนี้": the deal's products take no other discount, so the setting below doesn't apply. */
+  const dealOnly = () => schedule() === "personal" && pickedDiscounts().some((c) => c.dealOnly);
+  const toggleCoupon = (id: string, on: boolean) => setCouponIds(on ? [...pickedCoupons().filter((x) => x !== id), id] : pickedCoupons().filter((x) => x !== id));
   const [audience, setAudience] = createSignal<AudienceDraft>(toAudienceDraft(props.initial?.audience));
   const [combinable, setCombinable] = createSignal(toCombinableDraft(props.initial?.combinableWith));
 
@@ -159,6 +179,8 @@ export function FlashSaleCampaignForm(props: {
     };
   };
 
+  const minutesValid = () => /^\d+$/.test(minutes().trim()) && Number(minutes()) >= 1 && Number(minutes()) <= 60;
+
   const values = (): FlashSaleCampaignFormValues => ({
     name: name().trim(),
     status: enabled() ? "active" : "disabled",
@@ -170,8 +192,7 @@ export function FlashSaleCampaignForm(props: {
     dailyAllDay: dailyAllDay(),
     dailyStart: dailyStart(),
     dailyEnd: dailyEnd(),
-    // นับเวลาเฉพาะคน: the clock belongs to its ads landing page, so it is kept as it is.
-    personal: schedule() === "personal" ? props.initial?.personal : undefined,
+    personal: schedule() === "personal" ? { clockKey, minutes: minutesValid() ? Number(minutes()) : (props.initial?.personal?.minutes ?? 3), couponIds: pickedCoupons() } : undefined,
     audience: fromAudienceDraft(audience()),
     combinableWith: fromCombinableDraft(combinable()),
     items: refs().map((r) => ({ productId: r.productId, flash: configOf(r.productId) })),
@@ -199,6 +220,8 @@ export function FlashSaleCampaignForm(props: {
       startDate: "วันเริ่ม",
       endDate: "วันสิ้นสุด",
       dailyEnd: "เวลารอบรายวัน",
+      minutes: "เวลาของแต่ละคน",
+      couponIds: "คูปองในหน้าแอด",
       audience: "กลุ่มลูกค้า",
       items: "สินค้า",
     };
@@ -230,7 +253,11 @@ export function FlashSaleCampaignForm(props: {
       else if (to <= Date.now()) next.endDate = "เวลาสิ้นสุดต้องอยู่หลังเวลาปัจจุบัน";
     } else {
       if (from !== undefined && to !== undefined && to <= from) next.endDate = "วันสิ้นสุดต้องไม่ก่อนวันเริ่ม";
-      if (!dailyAllDay() && (!dailyStart() || !dailyEnd() || dailyEnd() <= dailyStart())) next.dailyEnd = "เวลาจบรอบต้องอยู่หลังเวลาเริ่มรอบ";
+      if (schedule() === "personal") {
+        if (!minutesValid()) next.minutes = "กรุณากรอกจำนวนเต็ม 1-60 นาที";
+        if (pickedCoupons().length === 0) next.couponIds = "กรุณาเลือกคูปองอย่างน้อย 1 ใบ";
+        else if (dealOnly() && !pickedDiscounts().every((c) => c.dealOnly)) next.couponIds = "คูปองส่วนลดในแคมเปญต้องเป็นแบบเดียวกันทุกใบ คือเฉพาะสินค้าดีลนี้ หรือใช้ร่วมกับอย่างอื่นได้";
+      } else if (!dailyAllDay() && (!dailyStart() || !dailyEnd() || dailyEnd() <= dailyStart())) next.dailyEnd = "เวลาจบรอบต้องอยู่หลังเวลาเริ่มรอบ";
     }
     const a = audienceError(audience());
     if (a) next.audience = a;
@@ -269,7 +296,7 @@ export function FlashSaleCampaignForm(props: {
   const validateDraft = (): FormErrors => {
     const full = validate();
     const typed = (key: string): boolean => {
-      if (key === "name") return true;
+      if (key === "name" || key === "minutes") return true;
       if (key === "endDate") return !!period.startDate && !!period.endDate && !full.endDate?.includes("ปัจจุบัน");
       const m = /^(p|o)-(.+)-(value|total|customer)$/.exec(key);
       if (!m) return false;
@@ -433,6 +460,15 @@ export function FlashSaleCampaignForm(props: {
   // ---- preview -------------------------------------------------------------
 
   /** The first product as the storefront card shows it during this campaign. */
+  /** Names of products a baht coupon with no minimum makes free on its own (warning only). */
+  const freeItems = createMemo(() => {
+    const most = Math.max(0, ...pickedDiscounts().filter((c) => c.discountType === "baht" && !c.minSpend).map((c) => c.discount));
+    if (schedule() !== "personal" || most === 0) return [];
+    return refs().flatMap((r) => {
+      const p = productOf(r.productId);
+      return p && applyFlashPricing(p, configOf(p.id)).price <= most ? [p.name] : [];
+    });
+  });
   const previewProduct = createMemo(() => {
     const first = refs()[0];
     const p = first ? productOf(first.productId) : undefined;
@@ -483,19 +519,28 @@ export function FlashSaleCampaignForm(props: {
                   options={[
                     { value: "range", label: "ช่วงเวลา", hint: "ขายราคาแฟลชเซลครั้งเดียว ตั้งแต่เวลาเริ่มถึงเวลาสิ้นสุด" },
                     { value: "daily", label: "รอบรายวัน", hint: "ขายทุกวันในเวลาเดิม เช่น 12:00-14:00 หรือทั้งวัน" },
-                    // Only a campaign made for an ads landing page has its own clock to keep.
-                    ...(props.initial?.personal
-                      ? [{ value: "personal" as const, label: "นับเวลาเฉพาะคน (แอด)", hint: "แต่ละคนนับเวลาของตัวเอง เริ่มเมื่อเปิดหน้าแอดครั้งแรก เห็นราคานี้เฉพาะคนที่มาจากแอด" }]
-                      : []),
+                    { value: "personal" as const, label: "นับเวลาเฉพาะคน (แอด)", hint: "แต่ละคนนับเวลาของตัวเอง เริ่มเมื่อเปิดหน้าแอดครั้งแรก เห็นราคานี้เฉพาะคนที่มาจากแอด" }
                   ]}
                 />
               </div>
 
-              <Show when={schedule() === "personal" && props.initial?.personal}>
-                {(clock) => (
+              <Show when={schedule() === "personal"}>
                   <div class="flex flex-col gap-3">
-                    <p class="text-sm text-ink">
-                      ลูกค้าต้องเก็บคูปองและซื้อให้เสร็จภายใน {clock().minutes} นาที นับจากเปิดหน้าแอดครั้งแรก หมดเวลาแล้วราคากลับเป็นปกติ
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <TextField label="เวลาของแต่ละคน (นาที)" required type="number" min="1" max="60" step="1" value={minutes()} onInput={(e) => setMinutes(e.currentTarget.value)} data-field="minutes" error={errors().minutes} disabled={saving()} placeholder="เช่น 3" />
+                      <div class="flex flex-col gap-1.5 text-sm">
+                        <span class="font-medium text-ink">หน้าแคมเปญที่ใช้</span>
+                        <For each={adPages()} fallback={<p class="text-ink-gray">ยังไม่มี เพิ่มส่วน "คูปองนับเวลา (แอด)" ในหน้าแคมเปญ แล้วเลือกแฟลชเซลนี้</p>}>
+                          {(p) => (
+                            <a href={p.status === "published" ? promotionPageHref(p) : `/admin/promotion-pages/${p.id}`} target="_blank" class="w-fit font-medium text-brand-pink hover:underline">
+                              {p.name} ({PROMOTION_PAGE_STATUS_META[p.status].label})
+                            </a>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                    <p class="text-xs text-ink-gray">
+                      ลูกค้าต้องเก็บคูปองและซื้อให้เสร็จภายในเวลานี้ นับจากเปิดหน้าแอดครั้งแรก หมดเวลาแล้วราคากลับเป็นปกติ ถ้าแก้เวลา จะมีผลกับคนที่เปิดหน้าหลังบันทึก คนที่เริ่มนับไปแล้วใช้เวลาเดิม
                     </p>
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <TextField label="ยิงแอดตั้งแต่วันที่" type="date" value={period.startDate} onInput={(e) => setPeriod("startDate", e.currentTarget.value)} disabled={saving()} />
@@ -503,7 +548,6 @@ export function FlashSaleCampaignForm(props: {
                     </div>
                     <p class="text-xs text-ink-gray">เวลาประเทศไทย เว้นวันที่ว่างไว้ได้ ถ้าไม่ได้ตั้งจะเปิดดีลให้คนที่มาจากแอดจนกว่าจะปิดแคมเปญ</p>
                   </div>
-                )}
               </Show>
 
               <Show
@@ -540,6 +584,62 @@ export function FlashSaleCampaignForm(props: {
 
               <AudienceField value={audience()} onChange={setAudience} error={errors().audience} disabled={saving()} />
             </FormSection>
+
+            {/* คูปองในหน้าแอด: which "ใช้เฉพาะหน้าแอด" coupons the landing page shows; each is edited in the coupon list. */}
+            <Show when={schedule() === "personal"}>
+              <FormSection title="คูปองในหน้าแอด" description={`เลือกได้สูงสุด ${MAX_AD_COUPONS} ใบ หน้าแอดแสดงตามลำดับที่เลือก`}>
+                <div data-field="couponIds" class="flex flex-col gap-2">
+                  <For each={adsCoupons()} fallback={<p class="text-sm text-ink-gray">ยังไม่มีคูปองที่ตั้งเป็นใช้เฉพาะหน้าแอด</p>}>
+                    {(c) => {
+                      const order = () => pickedCoupons().indexOf(c.id);
+                      const phase = () => MARKETING_PHASE_META[marketingPhase(c)];
+                      return (
+                        <div class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-border bg-surface-card px-3 py-2.5 text-sm">
+                          <label class="flex min-w-0 basis-full cursor-pointer items-start gap-2.5 sm:flex-1 sm:basis-0">
+                            <input
+                              type="checkbox"
+                              class="mt-0.5 size-4 shrink-0 rounded accent-brand-pink"
+                              checked={order() >= 0}
+                              disabled={saving() || (order() < 0 && pickedCoupons().length >= MAX_AD_COUPONS)}
+                              onChange={(e) => toggleCoupon(c.id, e.currentTarget.checked)}
+                            />
+                            <span class="flex min-w-0 flex-col gap-0.5">
+                              <span class="font-medium text-ink">
+                                {c.code}
+                                {order() >= 0 ? ` (ใบที่ ${order() + 1})` : ""}
+                              </span>
+                              <span class="text-xs text-ink-gray">
+                                {formatCouponDiscount(c)} {formatCouponMinSpend(c)}
+                                {c.kind === "shipping" ? "" : c.dealOnly ? " (เฉพาะสินค้าดีลนี้)" : " (ใช้ร่วมกับอย่างอื่นได้)"}
+                              </span>
+                            </span>
+                          </label>
+                          <div class="flex items-center gap-3 pl-[26px] sm:pl-0">
+                            <StatusBadge tone={phase().tone}>{phase().label}</StatusBadge>
+                            <a href={`/admin/marketing/coupons/${c.id}/edit`} target="_blank" class="shrink-0 font-medium text-brand-pink hover:underline">
+                              แก้ไข
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    }}
+                  </For>
+                  <Show when={errors().couponIds}>
+                    <p role="alert" class="text-sm text-system-red">{errors().couponIds}</p>
+                  </Show>
+                </div>
+                <a href="/admin/marketing/coupons/new?tool=coupon&ads=1" target="_blank" class="w-fit text-sm font-medium text-brand-pink hover:underline">
+                  สร้างคูปองสำหรับหน้าแอด
+                </a>
+                <Show when={freeItems().length > 0}>
+                  <p class="rounded-card bg-warning-soft px-4 py-3 text-sm text-ink">
+                    คูปองไม่มียอดขั้นต่ำและลดได้เท่ากับหรือมากกว่าราคาสินค้า {freeItems().length.toLocaleString("th-TH")} รายการ ลูกค้าที่ซื้อชิ้นเดียวอาจได้ฟรี เช่น {freeItems()[0]}
+                  </p>
+                </Show>
+                <p class="text-xs text-ink-gray">สมาชิกที่ล็อกอินแล้วซื้อสินค้าในแคมเปญโดยไม่ได้กดเก็บ ระบบจะเก็บคูปองทั้งหมดและใช้ให้เองที่หน้าชำระเงิน</p>
+                <p class="text-xs text-ink-gray">คูปองที่ยังไม่เผยแพร่ ปิดอยู่ หรือหมดอายุ จะไม่ขึ้นที่หน้าแอด</p>
+              </FormSection>
+            </Show>
 
             {/* 2) สินค้า */}
             <FormSection title="สินค้า" description="เลือกสินค้า ตั้งราคาแฟลชเซลและจำนวนจำกัด ราคาขายปกติของสินค้าไม่เปลี่ยน">
@@ -599,7 +699,9 @@ export function FlashSaleCampaignForm(props: {
 
             {/* 3) การใช้ร่วมกับโปรอื่น */}
             <FormSection title="การใช้ร่วมกับโปรอื่น" description="แฟลชเซลนี้ใช้ร่วมกับโปรประเภทไหนได้บ้างในคำสั่งซื้อเดียวกัน">
-              <CombinableField value={combinable()} onChange={setCombinable} disabled={saving()} />
+              <Show when={!dealOnly()} fallback={<p class="text-sm text-ink-gray">คูปองที่เลือกเป็นแบบเฉพาะสินค้าดีลนี้ สินค้าในแคมเปญจึงไม่รับส่วนลดจากโปรอื่น ลูกค้ายังได้ของแถมและส่งฟรี</p>}>
+                <CombinableField value={combinable()} onChange={setCombinable} disabled={saving()} />
+              </Show>
             </FormSection>
 
             <Show when={submitError()}>
@@ -620,9 +722,12 @@ export function FlashSaleCampaignForm(props: {
             </Show>
             <p class="text-base font-semibold text-ink">{name() || "ชื่อแคมเปญ"}</p>
             <p class="text-ink-gray">{formatFlashSchedule(values())}</p>
+            <Show when={schedule() === "personal"}>
+              <p class="text-ink-gray">คูปอง {pickedCoupons().length.toLocaleString("th-TH")} ใบ</p>
+            </Show>
             <p class="text-ink-gray">สินค้า {refs().length.toLocaleString("th-TH")} รายการ</p>
             <p class="text-ink-gray">กลุ่มลูกค้า: {formatAudience(fromAudienceDraft(audience()))}</p>
-            <p class="text-ink-gray">{formatCombinable(fromCombinableDraft(combinable()))}</p>
+            <p class="text-ink-gray">{formatCombinable(dealOnly() ? DEAL_ONLY_CAMPAIGN_KINDS : fromCombinableDraft(combinable()))}</p>
             <p class="text-ink-gray">{draftFlow ? "แบบร่าง" : enabled() ? "เปิดใช้งาน" : "ปิดใช้งาน"}</p>
           </div>
         }

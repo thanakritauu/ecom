@@ -65,8 +65,8 @@ export function CouponQuickView(props: { coupon: Coupon; usageCount: number }) {
         <Field label="จำกัดจำนวนครั้ง" value={formatCouponLimit(c().usageLimit)} />
         <Field label="จำกัดต่อลูกค้า" value={formatCouponLimit(c().perCustomerLimit)} />
         <Field label="เครื่องมือ" value={MARKETING_TOOL_META[couponTool(c())].label} />
-        <Field label="กลุ่มลูกค้า" value={formatAudience(c().audience)} />
-        <Field label="ใช้ร่วมกับโปรอื่น" value={formatCouponCombinable(c().combinableWith, c().kind)} />
+        <Field label="กลุ่มลูกค้า" value={c().adsOnly ? "ตามแคมเปญแอด" : formatAudience(c().audience)} />
+        <Field label="ใช้ร่วมกับโปรอื่น" value={formatCouponCombinable(c().combinableWith, c().kind, c().dealOnly)} />
         <Field label="เริ่ม" value={formatMarketingDateTime(c().startDate, c().startTime)} />
         <Field label="สิ้นสุด" value={formatMarketingDateTime(c().endDate, c().endTime)} />
       </div>

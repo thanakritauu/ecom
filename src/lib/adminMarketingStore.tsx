@@ -1,4 +1,4 @@
-import { createContext, createSignal, onMount, useContext, type Accessor, type JSX } from "solid-js";
+import { createContext, createSignal, onCleanup, onMount, useContext, type Accessor, type JSX } from "solid-js";
 import { isServer } from "solid-js/web";
 import {
   type MarketingStatus,
@@ -11,6 +11,8 @@ import {
   MARKETING_SEED_VERSION,
 } from "./adminMarketing";
 import { COUPONS_STORAGE_KEY, MARKETING_CHANGED_EVENT, PROMOTIONS_STORAGE_KEY } from "./storefrontPromotions";
+import { ensureAdsCoupons, ensureAdsDealOnly } from "./storefrontMarketingStore";
+import { newAdClockKey } from "./adDealClock";
 import { FLASH_CAMPAIGNS_STORAGE_KEY, migrateFlashCampaigns, normalizeFlashCampaigns, readStoredFlashCampaigns, type FlashSaleCampaign } from "./flashSaleCampaigns";
 import { buildLegacyAdminProductBaseline, ensureFlashCampaignsFromProducts } from "./adminProductStore";
 
@@ -87,6 +89,26 @@ function createEntityStore<T extends WithId>(
     }
   });
 
+  // Saved in another tab (e.g. a coupon opened from the campaign form): show it here without a reload.
+  onMount(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== storageKey || !e.newValue) return;
+      try {
+        const stored = normalize(JSON.parse(e.newValue) as T[]);
+        nextId = Math.max(nextId, ...stored.map((item) => idNumber(item.id) + 1));
+        // Records that didn't change keep their identity, so a form open on one isn't rebuilt.
+        setItems((prev) =>
+          stored.map((item) => {
+            const same = prev.find((p) => p.id === item.id);
+            return same && JSON.stringify(same) === JSON.stringify(item) ? same : item;
+          }),
+        );
+      } catch {}
+    };
+    window.addEventListener("storage", onStorage);
+    onCleanup(() => window.removeEventListener("storage", onStorage));
+  });
+
   function persist(list: T[]) {
     if (isServer) return;
     try {
@@ -143,6 +165,9 @@ function createEntityStore<T extends WithId>(
     const copy: T = { ...source, id: `${idPrefix}-${nextId++}`, status: "draft", createdAt: TODAY_LABEL, updatedAt: TODAY_LABEL };
     if ("name" in copy) (copy as unknown as { name: string }).name = `${(source as unknown as { name: string }).name} (สำเนา)`;
     if ("code" in copy) (copy as unknown as { code: string }).code = `${(source as unknown as { code: string }).code}-COPY`;
+    // An ads campaign's copy counts its own time.
+    const personal = (copy as unknown as Partial<FlashSaleCampaign>).personal;
+    if (personal) (copy as unknown as FlashSaleCampaign).personal = { ...personal, clockKey: newAdClockKey() };
     mutate((list) => [copy, ...list]);
     return copy;
   };
@@ -179,6 +204,11 @@ export function AdminMarketingProvider(props: { children: JSX.Element }) {
         localStorage.removeItem(`${key}:seed-version`);
       }
     } catch {}
+  });
+  // Before the coupon store below reads its stored copy.
+  onMount(() => {
+    ensureAdsCoupons();
+    ensureAdsDealOnly();
   });
   const value: AdminMarketingContextValue = {
     promotions: createEntityStore(PROMOTIONS_STORAGE_KEY, buildMockPromotions, "promo", normalizePromotions),

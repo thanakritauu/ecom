@@ -83,6 +83,8 @@ export function createCheckoutPayment(opts: {
   const pay = () => {
     if (phase() === "waiting") return reopen();
     if (phase() !== "failed" && !opts.validateOrder()) return;
+    // Discounts cover everything (e.g. an ads coupon with no minimum on one cheap item): nothing for Beam to charge, it refuses ฿0.
+    if (opts.amount() <= 0) return opts.onPaid({ method: method(), methodLabel: methodLabel(), reference: "", orderNumber: opts.orderNumber(), amount: 0 });
     // Same order on every attempt — also after a same-tab return, where the page's own reservation was lost.
     openBeam({ orderNumber: request()?.orderNumber ?? opts.orderNumber(), amount: opts.amount(), method: method() });
   };

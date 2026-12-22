@@ -1,6 +1,7 @@
 import type { StatusTone } from "~/components/admin/StatusBadge";
 import { isValidDateRange } from "./adminMarketing";
-import { normalizeHomepageSection, isHomepageSectionType, isBuiltinSectionType, validateHeroAssets, isValidYoutubeUrl, type HomepageSection, type HomepageDestination } from "./pageSections";
+import { COUPON_RUSH, COUPON_RUSH_PAGE } from "./adDealClock";
+import { createSection, normalizeHomepageSection, isHomepageSectionType, isBuiltinSectionType, validateHeroAssets, isValidYoutubeUrl, type HomepageSection, type HomepageDestination } from "./pageSections";
 import { buildBuiltinSections, buildHomepageSectionBaseline, buildLiveHeroAssets, HERO_GLOW_IN_MOTION_ASSET_ID, HOMEPAGE_HERO_SECTION_ID } from "./adminHomepage";
 import heroBanner1 from "~/assets/images/hero/hero-banner-1.png";
 import heroBanner2 from "~/assets/images/hero/hero-banner-2.png";
@@ -518,6 +519,27 @@ const PROMOTION_PAGE_SEEDS: (Omit<PromotionPage, "createdAt" | "updatedAt"> & { 
     endDate: "",
     endTime: "23:59",
   },
+  // The ads landing page "3 นาที ดีลเดือด": its two ads sections on the seeded แฟลชเซล campaign; texts left at their defaults.
+  {
+    id: COUPON_RUSH_PAGE.id,
+    isHomepage: false,
+    name: "3 นาที ดีลเดือด (แอด)",
+    slug: COUPON_RUSH_PAGE.slug,
+    status: "published",
+    banners: { desktop: "", tablet: "", mobile: "" },
+    title: "3 นาที ดีลเดือด",
+    description: "",
+    videoUrl: "",
+    products: [],
+    sections: (["ad_coupons", "ad_products"] as const).map((type) => ({
+      ...createSection(type, { id: `landing-sec-coupon-rush-${type}`, now: TODAY_LABEL }),
+      adDeal: { campaignId: COUPON_RUSH.campaignId, texts: {} },
+    })),
+    startDate: "",
+    startTime: "00:00",
+    endDate: "",
+    endTime: "23:59",
+  },
   /**
    * Promotion Page / Homepage Architecture §8/§37 — the one Promotion Page
    * with `isHomepage: true`. Its `sections` reproduce, byte-for-byte, the
@@ -574,8 +596,9 @@ export function withLateSeedPages(stored: PromotionPage[]): PromotionPage[] {
  *    slide, only while that hero still holds exactly the three seed images.
  *  - v7: the Iconic Glow page loses its 31 Oct end date (still the seed's), so
  *    its link keeps working while the menu hides it.
+ *  - v8: the ads landing page "3 นาที ดีลเดือด" joins as a page (once: deleting it in Admin keeps it deleted).
  */
-export const PROMOTION_PAGE_SEED_VERSION = 7;
+export const PROMOTION_PAGE_SEED_VERSION = 8;
 
 /** Retired slugs → their current slug, so `/promotion/<old>` redirects instead of 404ing on links shared before a rename. */
 export const LEGACY_PROMOTION_SLUGS: Record<string, string> = { "charmiss-x-sanrio": "iconic-glow" };
@@ -585,7 +608,9 @@ export function upgradePromotionPageSeeds(stored: PromotionPage[], fromVersion: 
   const v4 = fromVersion >= 4 ? v3 : upgradeToV4(v3);
   const v5 = fromVersion >= 5 ? v4 : upgradeToV5(v4);
   const v6 = fromVersion >= 6 ? v5 : upgradeToV6(v5);
-  return fromVersion >= 7 ? v6 : v6.map((p) => (p.id === "promo-page-003" && p.endDate === "2026-10-31" ? { ...p, endDate: "", endTime: "" } : p));
+  const v7 = fromVersion >= 7 ? v6 : v6.map((p) => (p.id === "promo-page-003" && p.endDate === "2026-10-31" ? { ...p, endDate: "", endTime: "" } : p));
+  if (fromVersion >= 8 || v7.some((p) => p.id === COUPON_RUSH_PAGE.id || p.slug === COUPON_RUSH_PAGE.slug)) return v7;
+  return [...v7, ...buildMockPromotionPages().filter((p) => p.id === COUPON_RUSH_PAGE.id)];
 }
 
 const SEED_HERO_IMAGE_IDS = ["hero-asset-iconic-glow", "hero-asset-juicy-cheek", "hero-asset-acne-balance"];

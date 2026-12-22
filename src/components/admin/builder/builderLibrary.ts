@@ -1,4 +1,4 @@
-import { createSection, genHomepageSectionId, SECTION_TYPE_GROUP_LABEL, SECTION_TYPE_META, SECTION_TYPE_ORDER, type HomepageSection, type HomepageSectionType, type SectionTypeGroup } from "~/lib/pageSections";
+import { createSection, genHomepageSectionId, isAdSectionType, SECTION_TYPE_GROUP_LABEL, SECTION_TYPE_META, SECTION_TYPE_ORDER, type HomepageSection, type HomepageSectionType, type SectionTypeGroup } from "~/lib/pageSections";
 
 /** The page builder's component library, straight from the section registry (`SECTION_TYPE_META` + `createSection`). */
 export type LibraryGroup = SectionTypeGroup;
@@ -11,10 +11,11 @@ export function sectionTypeLabel(type: HomepageSectionType): string {
   return SECTION_TYPE_META[type]?.label ?? type;
 }
 
-export function libraryItems(): LibraryItem[] {
+/** The homepage doesn't offer the ads deal sections: a deal only starts on the page its ads link to. */
+export function libraryItems(homepage: boolean): LibraryItem[] {
   // Palette order first, then any registry type the order list doesn't name yet, so every type is offered.
   const rest = (Object.keys(SECTION_TYPE_META) as HomepageSectionType[]).filter((t) => !SECTION_TYPE_ORDER.includes(t));
-  return [...SECTION_TYPE_ORDER, ...rest].map((type) => ({
+  return [...SECTION_TYPE_ORDER, ...rest].filter((type) => !homepage || !isAdSectionType(type)).map((type) => ({
     type,
     label: SECTION_TYPE_META[type].label,
     description: SECTION_TYPE_META[type].description,

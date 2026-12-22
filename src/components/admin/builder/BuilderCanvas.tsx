@@ -4,6 +4,7 @@ import { HomepageSections } from "~/components/home/HomepageSections";
 import { DragHandleIcon, DuplicateIcon, EyeIcon, PlusIcon, TrashIcon, LayersIcon } from "~/components/admin/icons";
 import { ChevronIcon } from "~/components/shared/ChevronIcon";
 import type { HomepageSection, HomepageSectionType } from "~/lib/pageSections";
+import { AdDealProvider, adPreviewState } from "~/lib/adDealPage";
 import { CanvasFrame, type SectionBox } from "./CanvasFrame";
 import { EyeOffIcon, InsertPopover } from "./BuilderPanels";
 import { sectionTypeLabel } from "./builderLibrary";
@@ -35,7 +36,18 @@ function CanvasSectionBody(props: { section: HomepageSection; homepage: boolean 
  * name tag), hover toolbar, "+" between sections, and the pink drop line
  * while something is dragged over it.
  */
-export function BuilderCanvas(props: {
+export function BuilderCanvas(props: Parameters<typeof Canvas>[0]) {
+  // หน้าแคมเปญ's ads sections share one pretend clock; the homepage has none, so they aren't offered there.
+  return (
+    <Show when={!props.homepage} fallback={<Canvas {...props} />}>
+      <AdDealProvider sections={props.sections} preview={adPreviewState}>
+        <Canvas {...props} />
+      </AdDealProvider>
+    </Show>
+  );
+}
+
+function Canvas(props: {
   sections: HomepageSection[];
   device: BuilderDevice;
   homepage: boolean;
@@ -266,6 +278,7 @@ export function BuilderCanvas(props: {
       <Show when={insertAt()}>
         {(at) => (
           <InsertPopover
+            homepage={props.homepage}
             x={at().x}
             y={at().y}
             onClose={() => setInsertAt(null)}

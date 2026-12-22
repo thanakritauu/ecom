@@ -103,13 +103,13 @@ export function CouponDetailBody(props: { coupon: Coupon; ticket?: JSX.Element }
       `คำนวณจาก${base} ไม่รวมค่าจัดส่งและของแถม`,
       scoped ? scopeText(c.productScope!, catalog.products()) : "ใช้ได้กับสินค้าทุกรายการ",
       // Stacks only when Admin ticked "คูปอง" in its "การใช้ร่วมกับโปรอื่น".
-      stacksWithCoupons(c) ? `ใช้ร่วมกับคูปองอื่นที่ใช้ร่วมกันได้ สูงสุด ${MAX_COUPONS_PER_ORDER} คูปองต่อคำสั่งซื้อ` : "ใช้ร่วมกับคูปองอื่นไม่ได้",
+      c.dealOnly ? "ใช้ร่วมกับคูปองหรือส่วนลดอื่นไม่ได้ ยกเว้นคูปองส่งฟรีของดีลนี้" : stacksWithCoupons(c) ? `ใช้ร่วมกับคูปองอื่นที่ใช้ร่วมกันได้ สูงสุด ${MAX_COUPONS_PER_ORDER} คูปองต่อคำสั่งซื้อ` : "ใช้ร่วมกับคูปองอื่นไม่ได้",
     ];
     // Group-only coupon: "สำหรับลูกค้าใหม่เท่านั้น", right after what it's for.
     if (c.audienceLabel && c.audienceLabel !== EVERYONE_COUPON_BADGE) list.splice(3, 0, `${c.audienceLabel}เท่านั้น`);
     if (c.perCustomerLimit) list.push(`ใช้ได้ ${c.perCustomerLimit.toLocaleString("th-TH")} ครั้งต่อบัญชี`);
     if (c.usageLimit) list.push(`จำนวนจำกัด ${c.usageLimit.toLocaleString("th-TH")} สิทธิ์ เมื่อครบแล้วจะใช้ไม่ได้`);
-    list.push("ใช้ร่วมกับส่วนลดจากคะแนน Charmiss Club ได้", "เลือกคูปองหรือกรอกโค้ดได้ที่หน้าชำระเงิน");
+    list.push("ใช้ร่วมกับส่วนลดจากคะแนน Charmiss Club ได้", c.dealOnly ? "ระบบใช้คูปองนี้ให้เองที่หน้าชำระเงิน" : "เลือกคูปองหรือกรอกโค้ดได้ที่หน้าชำระเงิน");
     return list;
   };
 

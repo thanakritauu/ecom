@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show } from "solid-js";
-import { couponCombinable } from "~/lib/adminMarketing";
+import { COMBINABLE_KINDS, couponCombinable, DEAL_ONLY_COUPON_KINDS } from "~/lib/adminMarketing";
 import { couponAudienceBadge, couponAudienceTag } from "~/lib/marketingAudience";
 import { TextField } from "~/components/shared/TextField";
 import { AdminFloatingBar } from "~/components/admin/AdminFloatingBar";
@@ -43,6 +43,7 @@ import { buildCoupon } from "~/lib/cartSelectors";
 import { ProductSkuPicker } from "~/components/admin/ProductSkuPicker";
 import { ChoiceRadio } from "./ChoiceRadio";
 import { normalizeSkuRefs, type ProductSkuRef } from "~/lib/productSkuRef";
+import { useAdminMarketing } from "~/lib/adminMarketingStore";
 
 /** Field names for the "ยังกรอกข้อมูลไม่ครบ" toast and summary (`~/lib/adminFormValidation`). */
 const LABELS: Record<string, string> = {
@@ -86,6 +87,8 @@ export function CouponForm(props: {
   /** The coupon tool: คูปอง, คูปองลูกค้าใหม่ (audience fixed to new customers) or โค้ดส่วนลด (never listed, typed only). */
   tool: CouponTool;
   initial?: Coupon;
+  /** A new coupon made from an ads campaign's form: starts as ใช้เฉพาะหน้าแอด. */
+  startAdsOnly?: boolean;
   submitLabel: string;
   /** Codes already used by other coupons (upper case). */
   takenCodes: string[];
@@ -97,7 +100,8 @@ export function CouponForm(props: {
   const isCodeTool = props.tool === "coupon_code";
   const [audience, setAudience] = createSignal<AudienceDraft>(isNewCustomerTool ? { kind: "new", tiers: [] } : toAudienceDraft(props.initial?.audience));
   // A coupon's unset = every promo kind but not other coupons; saved as ticked, so "คูปอง" stays exactly as chosen.
-  const [combinable, setCombinable] = createSignal(toCombinableDraft(couponCombinable(props.initial?.combinableWith)));
+  // An "ใช้เฉพาะสินค้าดีลนี้" coupon switched to "ใช้ร่วมกับอย่างอื่นได้" starts with everything ticked, other coupons too.
+  const [combinable, setCombinable] = createSignal(toCombinableDraft(props.initial?.dealOnly ? [...COMBINABLE_KINDS] : couponCombinable(props.initial?.combinableWith)));
   const [kind, setKind] = createSignal<CouponKind>(props.initial?.kind ?? "discount");
   const isShipping = () => kind() === "shipping";
   // คูปองส่งฟรี: the whole fee ("all"), or up to a cap ("cap").
@@ -135,6 +139,15 @@ export function CouponForm(props: {
   const [enabled, setEnabled] = createSignal(props.initial ? props.initial.status === "active" : false);
   const [showOnHome, setShowOnHome] = createSignal(isCodeTool ? false : (props.initial?.showOnHome ?? true));
   const [showAtCheckout, setShowAtCheckout] = createSignal(isCodeTool ? false : (props.initial?.showAtCheckout ?? true));
+  // ใช้เฉพาะหน้าแอด (the plain คูปอง tool only): takes the place of the two switches below and of กลุ่มลูกค้า.
+  const [adsOnly, setAdsOnly] = createSignal(props.tool === "coupon" && (props.initial ? !!props.initial.adsOnly : !!props.startAdsOnly));
+  // How an ads discount coupon works at Checkout: with other coupons, or on its own ("ใช้เฉพาะสินค้าดีลนี้").
+  const [dealOnlyPicked, setDealOnlyPicked] = createSignal(!!props.initial?.dealOnly);
+  const dealOnly = () => adsOnly() && !isShipping() && dealOnlyPicked();
+  const marketing = useAdminMarketing();
+  const adCampaigns = () => marketing.flashSales.items().filter((c) => c.schedule === "personal" && c.personal);
+  /** The ads campaigns showing this coupon. */
+  const usedInCampaigns = () => (props.initial ? adCampaigns().filter((c) => c.personal!.couponIds.includes(props.initial!.id)) : []);
   const [startDate, setStartDate] = createSignal(props.initial?.startDate ?? "");
   const [startTime, setStartTime] = createSignal(props.initial?.startTime ?? "00:00");
   const [endDate, setEndDate] = createSignal(props.initial?.endDate ?? "");
@@ -169,7 +182,7 @@ export function CouponForm(props: {
         if (!Number.isInteger(cap) || cap <= 0) next.maxDiscount = "กรุณากรอกส่วนลดสูงสุดเป็นจำนวนเต็มบาท";
       }
     } else if (!discount().trim() || !Number.isInteger(d) || d <= 0) next.discount = "กรุณากรอกส่วนลดเป็นจำนวนเต็มบาท";
-    if (minSpend().trim()) {
+    if (!dealOnly() && minSpend().trim()) {
       const m = Number(minSpend());
       if (Number.isNaN(m) || m < 0) next.minSpend = "กรุณากรอกยอดซื้อขั้นต่ำที่ถูกต้อง";
       else if (!isShipping() && !isPercent && m > 0 && d > m) next.minSpend = "ยอดซื้อขั้นต่ำต้องไม่น้อยกว่าส่วนลด";
@@ -181,11 +194,11 @@ export function CouponForm(props: {
       if (!Number.isInteger(each) || each < 1) next.perCustomerLimit = "กรุณากรอกจำนวนครั้งเป็นจำนวนเต็มอย่างน้อย 1";
       else if (usageLimit().trim() && each > total) next.perCustomerLimit = "ต้องไม่มากกว่าจำนวนครั้งทั้งหมด";
     }
-    if (!isShipping() && scopeMode() === "selected" && scopeRefs().length === 0) next.productScope = "กรุณาเลือกสินค้าอย่างน้อย 1 รายการ";
+    if (!isShipping() && !dealOnly() && scopeMode() === "selected" && scopeRefs().length === 0) next.productScope = "กรุณาเลือกสินค้าอย่างน้อย 1 รายการ";
     if (!startDate()) next.startDate = "กรุณาเลือกวันเริ่ม";
     if (!endDate()) next.endDate = "กรุณาเลือกวันสิ้นสุด";
     if (startDate() && endDate() && !dateRangeValid()) next.endDate = "วันสิ้นสุดต้องอยู่หลังวันเริ่ม";
-    const audienceProblem = audienceError(audience());
+    const audienceProblem = adsOnly() ? undefined : audienceError(audience());
     if (audienceProblem) next.audience = audienceProblem;
     return next;
   };
@@ -214,16 +227,18 @@ export function CouponForm(props: {
     discountType: isShipping() ? "baht" : discountType(),
     discount: isShipping() ? 0 : Number(discount()) || 0,
     maxDiscount: !isShipping() && discountType() === "percent" && Number(maxDiscount()) > 0 ? Number(maxDiscount()) : undefined,
-    minSpend: Number(minSpend()) > 0 ? Number(minSpend()) : undefined,
+    minSpend: !dealOnly() && Number(minSpend()) > 0 ? Number(minSpend()) : undefined,
     usageLimit: Number(usageLimit()) > 0 ? Number(usageLimit()) : undefined,
     perCustomerLimit: Number(perCustomerLimit()) > 0 ? Number(perCustomerLimit()) : undefined,
     // ทั้งร้าน = unset; a draft may keep "เฉพาะสินค้าที่เลือก" with nothing picked yet ([]).
-    productScope: !isShipping() && scopeMode() === "selected" ? scopeRefs() : undefined,
+    productScope: !isShipping() && !dealOnly() && scopeMode() === "selected" ? scopeRefs() : undefined,
     image: image() || undefined,
-    showOnHome: isCodeTool ? false : showOnHome(),
-    showAtCheckout: isCodeTool ? false : showAtCheckout(),
-    audience: fromAudienceDraft(audience()),
-    combinableWith: [...combinable()],
+    adsOnly: adsOnly() || undefined,
+    dealOnly: dealOnly() || undefined,
+    showOnHome: isCodeTool || adsOnly() ? false : showOnHome(),
+    showAtCheckout: isCodeTool || adsOnly() ? false : showAtCheckout(),
+    audience: adsOnly() ? undefined : fromAudienceDraft(audience()),
+    combinableWith: dealOnly() ? [...DEAL_ONLY_COUPON_KINDS] : [...combinable()],
     tool: props.tool,
     startDate: startDate(),
     startTime: startTime(),
@@ -243,7 +258,7 @@ export function CouponForm(props: {
       image: v.image,
       minSpendLabel: formatCouponMinSpend(v),
       kind: v.kind,
-      audienceTag: couponAudienceTag(fromAudienceDraft(audience())),
+      audienceTag: couponAudienceTag(v.audience),
       expiryNote: { text: v.endDate ? `ใช้ได้ถึง ${formatMarketingDateShort(v.endDate)}` : "ยังไม่ได้ตั้งวันหมดอายุ" },
     };
   });
@@ -273,9 +288,11 @@ export function CouponForm(props: {
   const previewSheetCoupon = createMemo(() => {
     const v = values();
     return {
-      ...buildCoupon({ ...v, code: v.code, endDate: v.endDate, usedCount: 0 }),
-      audienceLabel: couponAudienceBadge(fromAudienceDraft(audience())),
-      combinableWith: [...combinable()],
+      // ใช้เฉพาะหน้าแอด with no products of its own covers its campaign's products.
+      ...buildCoupon({ ...v, usedCount: 0, productScope: v.productScope ?? (adsOnly() ? (usedInCampaigns()[0] ?? adCampaigns()[0])?.items.map((i) => ({ productId: i.productId, variantIds: [] })) : undefined) }),
+      audienceLabel: couponAudienceBadge(v.audience),
+      combinableWith: v.combinableWith,
+      dealOnly: v.dealOnly,
     };
   });
 
@@ -326,18 +343,20 @@ export function CouponForm(props: {
             }}
             errors={errors()}
             disabled={saving()}
-            hint="เวลาประเทศไทย คูปองเริ่มและหมดอายุเองตามเวลาที่ตั้งไว้"
+            hint={adsOnly() ? "เวลาประเทศไทย ช่วงที่หน้าแอดแสดงคูปองนี้ได้ ลูกค้าแต่ละคนต้องใช้ภายในเวลาที่ตั้งไว้ในแคมเปญแอด" : "เวลาประเทศไทย คูปองเริ่มและหมดอายุเองตามเวลาที่ตั้งไว้"}
           />
-          <AudienceField
-            value={audience()}
-            onChange={(next) => {
-              setAudience(next);
-              fix("audience");
-            }}
-            locked={isNewCustomerTool}
-            error={errors().audience}
-            disabled={saving()}
-          />
+          <Show when={!adsOnly()} fallback={<p class="text-sm text-ink-gray">กลุ่มลูกค้าใช้ตามที่ตั้งไว้ในแคมเปญแอด</p>}>
+            <AudienceField
+              value={audience()}
+              onChange={(next) => {
+                setAudience(next);
+                fix("audience");
+              }}
+              locked={isNewCustomerTool}
+              error={errors().audience}
+              disabled={saving()}
+            />
+          </Show>
         </Section>
 
         {/* 2) สิทธิประโยชน์ */}
@@ -438,6 +457,7 @@ export function CouponForm(props: {
               />
             </Show>
             </Show>
+            <Show when={!dealOnly()}>
             <TextField
               label="ยอดซื้อขั้นต่ำ (บาท)"
               type="number"
@@ -453,6 +473,7 @@ export function CouponForm(props: {
               disabled={saving()}
               placeholder="ไม่มีขั้นต่ำ"
             />
+            </Show>
           </div>
           <p class="text-xs text-ink-gray">
             {isShipping()
@@ -460,13 +481,14 @@ export function CouponForm(props: {
               : discountType() === "percent"
                 ? "ลดเป็นเปอร์เซ็นต์ของยอดสินค้า ปัดเศษลงเป็นบาท ไม่รวมค่าจัดส่ง เว้นลดสูงสุดว่างไว้ถ้าไม่จำกัด"
                 : "ลดจากยอดสินค้า ไม่รวมค่าจัดส่ง"}{" "}
-            เว้นยอดขั้นต่ำว่างไว้ถ้าไม่มีขั้นต่ำ
+            {dealOnly() ? "คูปองเฉพาะสินค้าดีลนี้ไม่มียอดขั้นต่ำ" : "เว้นยอดขั้นต่ำว่างไว้ถ้าไม่มีขั้นต่ำ"}
           </p>
         </Section>
 
         {/* 3) สินค้า */}
         <Show when={!isShipping()}>
         <Section title="สินค้า">
+          <Show when={!dealOnly()} fallback={<p class="text-sm text-ink-gray">ใช้ได้กับสินค้าทุกรายการในแคมเปญแอดที่เลือกคูปองนี้</p>}>
           <div data-field="productScope" class="flex flex-col gap-3">
             <ChoiceRadio
               name="coupon-product-scope"
@@ -477,7 +499,9 @@ export function CouponForm(props: {
                 if (mode === "all") fix("productScope");
               }}
               options={[
-                { value: "all", label: "ทั้งร้าน", hint: "ใช้ได้กับทุกสินค้าในตะกร้า" },
+                adsOnly()
+                  ? { value: "all", label: "สินค้าในแคมเปญแอด", hint: "ใช้ได้กับสินค้าทุกรายการที่อยู่ในแคมเปญ" }
+                  : { value: "all", label: "ทั้งร้าน", hint: "ใช้ได้กับทุกสินค้าในตะกร้า" },
                 { value: "selected", label: "เฉพาะสินค้าที่เลือก", hint: "ลดและนับยอดขั้นต่ำเฉพาะสินค้าหรือ SKU ที่เลือก" },
               ]}
             />
@@ -493,6 +517,7 @@ export function CouponForm(props: {
               />
             </Show>
           </div>
+          </Show>
         </Section>
         </Show>
 
@@ -540,13 +565,57 @@ export function CouponForm(props: {
             fallback={<p class="text-sm text-ink-gray">โค้ดส่วนลดไม่แสดงที่หน้าแรกและหน้าชำระเงิน ลูกค้ากรอกโค้ดเองที่หน้าชำระเงิน</p>}
           >
             <div class="flex flex-col gap-4">
-              <ToggleRow title="แสดงในหน้าแรก" hint='แสดงเป็นคูปองให้กดเก็บในส่วน "คูปองส่วนลด" ของหน้าแรก'>
-                <Toggle checked={showOnHome()} onChange={setShowOnHome} onLabel="แสดง" offLabel="ไม่แสดง" disabled={saving()} />
-              </ToggleRow>
-              <ToggleRow title="แสดงในหน้าชำระเงิน" hint="แสดงในรายการคูปองที่ลูกค้าเลือกใช้ได้ตอนชำระเงิน">
-                <Toggle checked={showAtCheckout()} onChange={setShowAtCheckout} onLabel="แสดง" offLabel="ไม่แสดง" disabled={saving()} />
-              </ToggleRow>
-              <p class="text-xs text-ink-gray">ถ้าไม่แสดงทั้งสองที่ ลูกค้ายังกรอกโค้ดนี้เองได้ที่หน้าชำระเงิน</p>
+              <Show when={props.tool === "coupon"}>
+                <ToggleRow title="ใช้เฉพาะหน้าแอด" hint="ลูกค้าเก็บได้ที่หน้าแอดเท่านั้น และใช้ได้จนหมดเวลาของแต่ละคน">
+                  <Toggle
+                    checked={adsOnly()}
+                    onChange={(on) => {
+                      setAdsOnly(on);
+                      fix("audience");
+                    }}
+                    onLabel="ใช่"
+                    offLabel="ไม่ใช่"
+                    disabled={saving()}
+                  />
+                </ToggleRow>
+              </Show>
+              <Show when={adsOnly() && !isShipping()}>
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-sm font-medium text-ink">การใช้ที่หน้าชำระเงิน</span>
+                  <ChoiceRadio
+                    name="coupon-deal-only"
+                    value={dealOnlyPicked() ? "deal" : "shared"}
+                    disabled={saving()}
+                    onChange={(v) => {
+                      setDealOnlyPicked(v === "deal");
+                      fix("minSpend", "productScope");
+                    }}
+                    options={[
+                      { value: "shared", label: "ใช้ร่วมกับอย่างอื่นได้", hint: "ลูกค้าเลือกใช้คู่กับคูปองหรือโปรอื่นได้ตามที่ตั้งไว้ด้านล่าง" },
+                      { value: "deal", label: "ใช้เฉพาะสินค้าดีลนี้", hint: "ระบบใช้คูปองนี้ให้เอง ไม่มียอดขั้นต่ำ และซ่อนคูปองอื่นจนหมดเวลา" },
+                    ]}
+                  />
+                </div>
+              </Show>
+              <Show
+                when={!adsOnly()}
+                fallback={
+                  <p class="text-xs text-ink-gray">
+                    {usedInCampaigns().length > 0
+                      ? `แสดงอยู่ในแคมเปญ ${usedInCampaigns().map((c) => c.name).join(", ")}`
+                      : "บันทึกแล้วไปเลือกคูปองนี้ในแคมเปญแฟลชเซลแบบนับเวลาเฉพาะคน (แอด) เพื่อให้ขึ้นที่หน้าแอด"}{" "}
+                    คนที่ไม่ได้เก็บจากหน้าแอดกรอกโค้ดนี้เองไม่ได้
+                  </p>
+                }
+              >
+                <ToggleRow title="แสดงในหน้าแรก" hint='แสดงเป็นคูปองให้กดเก็บในส่วน "คูปองส่วนลด" ของหน้าแรก'>
+                  <Toggle checked={showOnHome()} onChange={setShowOnHome} onLabel="แสดง" offLabel="ไม่แสดง" disabled={saving()} />
+                </ToggleRow>
+                <ToggleRow title="แสดงในหน้าชำระเงิน" hint="แสดงในรายการคูปองที่ลูกค้าเลือกใช้ได้ตอนชำระเงิน">
+                  <Toggle checked={showAtCheckout()} onChange={setShowAtCheckout} onLabel="แสดง" offLabel="ไม่แสดง" disabled={saving()} />
+                </ToggleRow>
+                <p class="text-xs text-ink-gray">ถ้าไม่แสดงทั้งสองที่ ลูกค้ายังกรอกโค้ดนี้เองได้ที่หน้าชำระเงิน</p>
+              </Show>
             </div>
           </Show>
           <div class="flex flex-col gap-1.5" data-field="image">
@@ -577,10 +646,10 @@ export function CouponForm(props: {
 
         {/* 6) การใช้ร่วมกับโปรอื่น */}
         <Show
-          when={!isShipping()}
+          when={!isShipping() && !dealOnly()}
           fallback={
             <Section title="การใช้ร่วมกับโปรอื่น">
-              <p class="text-sm text-ink-gray">คูปองส่งฟรีใช้ร่วมกับโปรโมชั่นและคูปองส่วนลดได้เสมอ ถ้าคำสั่งซื้อได้ส่งฟรีจากโปรโมชั่นอยู่แล้ว คูปองนี้จะไม่ถูกใช้</p>
+              <p class="text-sm text-ink-gray">{dealOnly() ? "ใช้ร่วมกับคูปองหรือส่วนลดอื่นไม่ได้ ลูกค้ายังได้ของแถม ส่งฟรี และใช้คะแนนได้ คูปองส่งฟรีของแคมเปญเดียวกันใช้คู่กันได้" : "คูปองส่งฟรีใช้ร่วมกับโปรโมชั่นและคูปองส่วนลดได้เสมอ ถ้าคำสั่งซื้อได้ส่งฟรีจากโปรโมชั่นอยู่แล้ว คูปองนี้จะไม่ถูกใช้"}</p>
             </Section>
           }
         >

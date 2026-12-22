@@ -18,6 +18,7 @@ import {
   formatCouponDiscount,
   formatCouponLimit,
   formatCouponMinSpend,
+  formatCouponPlacement,
   formatCouponUsage,
   formatMarketingDateTime,
   marketingPhase,
@@ -136,14 +137,16 @@ export default function AdminCouponDetailPage() {
                     />
                   </div>
                   <dl class="flex flex-col gap-1.5 text-sm">
-                    <Row label="แสดงในหน้าแรก" value={c().showOnHome ? "แสดง" : "ไม่แสดง"} />
-                    <Row label="แสดงในหน้าชำระเงิน" value={c().showAtCheckout ? "แสดง" : "ไม่แสดง"} />
+                    <Show when={!c().adsOnly} fallback={<Row label="แสดงที่" value={formatCouponPlacement(c())} />}>
+                      <Row label="แสดงในหน้าแรก" value={c().showOnHome ? "แสดง" : "ไม่แสดง"} />
+                      <Row label="แสดงในหน้าชำระเงิน" value={c().showAtCheckout ? "แสดง" : "ไม่แสดง"} />
+                    </Show>
                   </dl>
-                  <p class="text-xs text-ink-gray">ลูกค้ากรอกโค้ดนี้เองได้ที่หน้าชำระเงินเสมอเมื่อคูปองใช้งานอยู่</p>
+                  <p class="text-xs text-ink-gray">{c().adsOnly ? "ใช้ได้เฉพาะลูกค้าที่เก็บจากหน้าแอด จนหมดเวลาของแต่ละคน คนอื่นกรอกโค้ดนี้เองไม่ได้" : "ลูกค้ากรอกโค้ดนี้เองได้ที่หน้าชำระเงินเสมอเมื่อคูปองใช้งานอยู่"}</p>
                 </Section>
 
                 <Section title="ใช้ได้กับสินค้า">
-                  <Show when={c().productScope !== undefined} fallback={<p class="text-sm text-ink-gray">ทั้งร้าน ใช้ได้กับทุกสินค้าในตะกร้า</p>}>
+                  <Show when={c().productScope !== undefined} fallback={<p class="text-sm text-ink-gray">{!c().adsOnly ? "ทั้งร้าน ใช้ได้กับทุกสินค้าในตะกร้า" : c().kind === "shipping" ? "ใช้ลดค่าจัดส่งของคำสั่งซื้อ" : "สินค้าทุกรายการในแคมเปญแอด"}</p>}>
                     <ProductSkuRefList refs={c().productScope!} />
                   </Show>
                 </Section>
@@ -216,8 +219,8 @@ export default function AdminCouponDetailPage() {
                 <Section title="ระยะเวลา">
                   <dl class="flex flex-col gap-1.5 text-sm">
                     <Row label="เครื่องมือ" value={MARKETING_TOOL_META[couponTool(c())].label} />
-                    <Row label="กลุ่มลูกค้า" value={formatAudience(c().audience)} />
-                    <Row label="ใช้ร่วมกับโปรอื่น" value={formatCouponCombinable(c().combinableWith, c().kind)} />
+                    <Row label="กลุ่มลูกค้า" value={c().adsOnly ? "ตามแคมเปญแอด" : formatAudience(c().audience)} />
+                    <Row label="ใช้ร่วมกับโปรอื่น" value={formatCouponCombinable(c().combinableWith, c().kind, c().dealOnly)} />
                     <Row label="เริ่ม" value={formatMarketingDateTime(c().startDate, c().startTime)} />
                     <Row label="สิ้นสุด" value={formatMarketingDateTime(c().endDate, c().endTime)} />
                   </dl>

@@ -20,8 +20,8 @@ export function EyeOffIcon(props: { class?: string }) {
  * can be dragged onto the canvas or the layers list; a plain click inserts it
  * after the selected section (or at the end).
  */
-export function LibraryPanel(props: { onStartDrag: (e: PointerEvent, payload: DragPayload) => void; onPick: (type: HomepageSectionType) => void; consumedClick: () => boolean }) {
-  const items = () => libraryItems();
+export function LibraryPanel(props: { homepage: boolean; onStartDrag: (e: PointerEvent, payload: DragPayload) => void; onPick: (type: HomepageSectionType) => void; consumedClick: () => boolean }) {
+  const items = () => libraryItems(props.homepage);
   return (
     <div class="flex flex-col gap-4">
       <For each={LIBRARY_GROUPS}>
@@ -56,8 +56,8 @@ export function LibraryPanel(props: { onStartDrag: (e: PointerEvent, payload: Dr
 }
 
 /** The same library as a compact pick list, for the "+" popover on the canvas and the insert sheet on small screens. */
-export function InsertMenu(props: { onPick: (type: HomepageSectionType) => void }) {
-  const items = () => libraryItems();
+export function InsertMenu(props: { homepage: boolean; onPick: (type: HomepageSectionType) => void }) {
+  const items = () => libraryItems(props.homepage);
   return (
     <div class="flex flex-col gap-3">
       <For each={LIBRARY_GROUPS}>
@@ -93,7 +93,7 @@ export function InsertMenu(props: { onPick: (type: HomepageSectionType) => void 
 }
 
 /** Floating "+" popover: fixed at the button that opened it, closes on outside press or Escape. */
-export function InsertPopover(props: { x: number; y: number; onPick: (type: HomepageSectionType) => void; onClose: () => void }) {
+export function InsertPopover(props: { homepage: boolean; x: number; y: number; onPick: (type: HomepageSectionType) => void; onClose: () => void }) {
   let el!: HTMLDivElement;
   const onDown = (e: PointerEvent) => {
     if (!el.contains(e.target as Node)) props.onClose();
@@ -119,7 +119,7 @@ export function InsertPopover(props: { x: number; y: number; onPick: (type: Home
       class="fixed z-40 overflow-y-auto rounded-card border border-border bg-surface-card p-2 shadow-card"
       style={{ left: `${left()}px`, top: `${top()}px`, width: `${width}px`, "max-height": `${Math.min(420, Math.max(maxH(), 320))}px` }}
     >
-      <InsertMenu onPick={props.onPick} />
+      <InsertMenu homepage={props.homepage} onPick={props.onPick} />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { NewArrivalsSection } from "./NewArrivalsSection";
 import { TrendingSection } from "./TrendingSection";
 import { ReviewsSection } from "./ReviewsSection";
 import { FAQSection } from "./FAQSection";
+import { AdCouponsBlock, AdProductsBlock } from "./AdDealSections";
 import { BannerGridBlock, BannerSliderBlock, CountdownBannerBlock, DividerBlock, ProductGridBlock } from "./PageBlockSections";
 
 /** Architecture Cleanup & Source of Truth — filters the *live* Product Store list instead of pointing at a separately-curated array per source; membership itself is still the same seed-id-derived signal `~/lib/products`'s `isBestSeller`/etc. always used. */
@@ -132,6 +133,11 @@ function HomepageSectionBlock(props: { section: HomepageSection; productRows?: n
       return <ProductGridBlock section={props.section} />;
     case "divider":
       return <DividerBlock section={props.section} />;
+    // Ads deal page (หน้าแคมเปญ): they draw only inside its `AdDealProvider`.
+    case "ad_coupons":
+      return <AdCouponsBlock section={props.section} />;
+    case "ad_products":
+      return <AdProductsBlock section={props.section} />;
     // Built-in blocks: the existing components, pulling their own data; only the heading can be overridden.
     case "flash_sale":
       return <FlashSaleSection />;

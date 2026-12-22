@@ -2,6 +2,7 @@ import { children, createSignal, For, Show, type JSX } from "solid-js";
 import { AdminHeroSlide } from "~/components/home/HeroBanner";
 import { HomepageSections } from "~/components/home/HomepageSections";
 import type { HomepageSection } from "~/lib/adminHomepage";
+import { AdDealProvider, adPreviewState } from "~/lib/adDealPage";
 
 type PreviewDevice = "desktop" | "mobile";
 
@@ -17,7 +18,17 @@ type PreviewDevice = "desktop" | "mobile";
  * device frame, for a page the storefront renders another way (a Promotion
  * Page in listing mode / with a YouTube video, see `PromotionPagePreviewBody`).
  */
-export function HomepageSectionsPreview(props: {
+export function HomepageSectionsPreview(props: Parameters<typeof SectionsPreview>[0]) {
+  return (
+    <Show when={!props.homepage} fallback={<SectionsPreview {...props} />}>
+      <AdDealProvider sections={props.sections.filter((s) => s.enabled)} preview={adPreviewState}>
+        <SectionsPreview {...props} />
+      </AdDealProvider>
+    </Show>
+  );
+}
+
+function SectionsPreview(props: {
   sections: HomepageSection[];
   content?: JSX.Element;
   class?: string;

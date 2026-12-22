@@ -1,4 +1,5 @@
 import type { PromotionPageProductRef } from "./adminContent";
+import { normalizeAdDealSettings, type AdDealSettings } from "./adDealTexts";
 import { upgradeSeedBanners } from "./seedBanners";
 import { isVideoMedia, mediaErrors, mediaImage, mediaSrc, normalizeMedia, normalizeMediaSet, type MediaValue } from "./media";
 
@@ -31,7 +32,15 @@ export type BuiltinSectionType = (typeof BUILTIN_SECTION_TYPES)[number];
 export const BLOCK_SECTION_TYPES = ["banner_slider", "banner_grid", "countdown_banner", "product_grid", "divider"] as const;
 export type BlockSectionType = (typeof BLOCK_SECTION_TYPES)[number];
 
-export type HomepageSectionType = "hero" | "promotion_banner" | "product" | "content" | "cta" | BlockSectionType | BuiltinSectionType;
+/**
+ * An ads deal page's sections (หน้าแคมเปญ only): the shopper's own countdown with the coupons to collect, and the
+ * special-price products. Both read one แฟลชเซล campaign with the "นับเวลาเฉพาะคน" schedule (`adDealPage.tsx`).
+ */
+export const AD_SECTION_TYPES = ["ad_coupons", "ad_products"] as const;
+export type AdSectionType = (typeof AD_SECTION_TYPES)[number];
+export const isAdSectionType = (type: unknown): type is AdSectionType => (AD_SECTION_TYPES as readonly unknown[]).includes(type);
+
+export type HomepageSectionType = "hero" | "promotion_banner" | "product" | "content" | "cta" | BlockSectionType | AdSectionType | BuiltinSectionType;
 
 /** Palette group in the page builder. */
 export type SectionTypeGroup = "media" | "products" | "builtin" | "content";
@@ -57,6 +66,8 @@ export const SECTION_TYPE_META: Record<HomepageSectionType, SectionTypeMeta> = {
   content: { label: "รูปพร้อมข้อความ", description: "รูปคู่กับหัวข้อ ข้อความ และปุ่ม", group: "content", icon: "content" },
   cta: { label: "ปุ่มชวนคลิก", description: "หัวข้อ ข้อความสั้น และปุ่มเดียว", group: "content", icon: "cta" },
   divider: { label: "เส้นคั่น / ระยะห่าง", description: "เว้นระยะระหว่างส่วน เลือกใส่เส้นคั่นได้", group: "content", icon: "divider" },
+  ad_coupons: { label: "คูปองนับเวลา (แอด)", description: "นับเวลาเฉพาะคน พร้อมคูปองให้เก็บและแถบล่างจอ ใช้กับแคมเปญแฟลชเซล", group: "builtin", icon: "coupon" },
+  ad_products: { label: "สินค้าดีลแอด", description: "สินค้าราคาพิเศษของแคมเปญเดียวกับคูปองนับเวลา", group: "builtin", icon: "flash" },
   flash_sale: { label: "Flash Sale", description: "สินค้าแฟลชเซลพร้อมนับถอยหลัง ดึงข้อมูลอัตโนมัติ", group: "builtin", icon: "flash" },
   best_sellers: { label: "สินค้าขายดี", description: "สินค้าขายดีพร้อมแท็บหมวด ดึงข้อมูลอัตโนมัติ", group: "builtin", icon: "products" },
   coupons: { label: "คูปองส่วนลด", description: "คูปองที่ตั้งให้แสดงหน้าแรก พร้อมปุ่มเก็บคูปอง", group: "builtin", icon: "coupon" },
@@ -81,6 +92,7 @@ export const SECTION_TYPE_ORDER: HomepageSectionType[] = [
   "content",
   "cta",
   "divider",
+  ...AD_SECTION_TYPES,
   ...BUILTIN_SECTION_TYPES,
 ];
 
@@ -423,6 +435,8 @@ export type HomepageSection = {
   countdown?: CountdownBannerSettings;
   productGrid?: ProductGridSettings;
   divider?: DividerSettings;
+  /** `ad_coupons` / `ad_products`: the campaign and the section's texts. */
+  adDeal?: AdDealSettings;
   createdAt: string;
   updatedAt: string;
 };
@@ -593,7 +607,7 @@ export function normalizeDividerSettings(raw: Partial<DividerSettings> | undefin
 }
 
 /** Only the settings object matching the section's type is kept (and always present for it). */
-function normalizeBlockSettings(s: Partial<HomepageSection>): Pick<HomepageSection, "slider" | "grid" | "countdown" | "productGrid" | "divider"> {
+function normalizeBlockSettings(s: Partial<HomepageSection>): Pick<HomepageSection, "slider" | "grid" | "countdown" | "productGrid" | "divider" | "adDeal"> {
   switch (s.type) {
     case "banner_slider":
       return { slider: normalizeSliderSettings(s.slider) };
@@ -605,6 +619,9 @@ function normalizeBlockSettings(s: Partial<HomepageSection>): Pick<HomepageSecti
       return { productGrid: normalizeProductGridSettings(s.productGrid) };
     case "divider":
       return { divider: normalizeDividerSettings(s.divider) };
+    case "ad_coupons":
+    case "ad_products":
+      return { adDeal: normalizeAdDealSettings(s.adDeal) };
     default:
       return {};
   }
@@ -615,6 +632,7 @@ export const sliderSettings = (s: HomepageSection): BannerSliderSettings => s.sl
 export const gridSettings = (s: HomepageSection): BannerGridSettings => s.grid ?? normalizeGridSettings(undefined);
 export const countdownSettings = (s: HomepageSection): CountdownBannerSettings => s.countdown ?? normalizeCountdownSettings(undefined);
 export const productGridSettings = (s: HomepageSection): ProductGridSettings => s.productGrid ?? normalizeProductGridSettings(undefined);
+export const adDealSettings = (s: HomepageSection): AdDealSettings => s.adDeal ?? normalizeAdDealSettings(undefined);
 export const dividerSettings = (s: HomepageSection): DividerSettings => s.divider ?? normalizeDividerSettings(undefined);
 
 /** `endsAt` (local `YYYY-MM-DDTHH:mm`) as epoch ms, or NaN when empty/invalid. */
@@ -639,7 +657,7 @@ export function createSection(type: HomepageSectionType, opts: { id?: string; na
   return normalizeHomepageSection({
     id: opts.id ?? genHomepageSectionId(),
     type,
-    name: opts.name ?? (isBuiltinSectionType(type) ? label : `${label} ใหม่`),
+    name: opts.name ?? (isBuiltinSectionType(type) || isAdSectionType(type) ? label : `${label} ใหม่`),
     enabled: true,
     productSource: type === "product" ? "best_seller" : "manual",
     banners: emptyBanners(),
@@ -776,6 +794,9 @@ export function describeSection(section: HomepageSection, now: number = Date.now
       const d = dividerSettings(section);
       return `ระยะห่าง${DIVIDER_SIZE_LABEL[d.size]}${d.line ? " มีเส้นคั่น" : ""}`;
     }
+    case "ad_coupons":
+    case "ad_products":
+      return adDealSettings(section).campaignId ? "ดึงข้อมูลจากแคมเปญแฟลชเซล" : "ยังไม่ได้เลือกแคมเปญแฟลชเซล";
     default:
       return undefined;
   }

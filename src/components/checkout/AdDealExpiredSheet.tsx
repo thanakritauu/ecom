@@ -9,7 +9,7 @@ import { formatTHB } from "~/components/shared/PriceDisplay";
  * The prices and coupons have already gone back to normal underneath; this says so and shows the
  * new total, and the shopper can carry on at the normal price (the page is never a dead end).
  */
-export function AdDealExpiredSheet(props: { open: boolean; onClose: () => void; hadCoupons: boolean; total: number }) {
+export function AdDealExpiredSheet(props: { open: boolean; onClose: () => void; hadCoupons: boolean; wasLocked: boolean; total: number }) {
   // Kobalte Dialog SSR/hydration workaround, as in TermsConsent: mount the dialog on the client only.
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
@@ -31,6 +31,10 @@ export function AdDealExpiredSheet(props: { open: boolean; onClose: () => void; 
           <p class="text-base leading-[1.75] text-ink">
             {props.hadCoupons ? "ราคาพิเศษและคูปองของดีลนี้หมดอายุแล้ว" : "ราคาพิเศษของดีลนี้หมดอายุแล้ว"}{" "}
             <span class="whitespace-nowrap">ราคาสินค้ากลับเป็นราคาปกติ</span>
+            <Show when={props.wasLocked}>
+              {" "}
+              <span class="whitespace-nowrap">ใช้คูปองอื่นของคุณได้แล้ว</span>
+            </Show>
           </p>
           <div class="flex items-center justify-between gap-3 rounded-card bg-surface-gray/60 p-4">
             <span class="text-base text-ink">ยอดชำระใหม่</span>

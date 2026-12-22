@@ -28,6 +28,7 @@ export default function AdminCouponNewPage() {
       <PageHeader icon={<MarketingToolIconBox tool={tool} />} title={`สร้าง ${meta.label}`} description={meta.description} />
       <CouponForm
         tool={tool}
+        startAdsOnly={params.ads === "1"}
         submitLabel="บันทึกคูปอง"
         takenCodes={store.items().map((c) => c.code.toUpperCase())}
         onSubmit={handleSubmit}

@@ -108,7 +108,9 @@ export function PaymentSection(props: {
           when={p.waiting()}
           fallback={
             <p class="rounded-card bg-warning-soft px-4 py-3 text-sm leading-[1.75] text-ink">
-              กด <span class="font-semibold">"ชำระเงิน"</span> ระบบจะเปิดหน้าชำระเงินในหน้าต่างใหม่ เพื่อ{METHOD_HINT[p.method()]} {formatTHB(props.amount)}
+              <Show when={props.amount > 0} fallback={<>ออเดอร์นี้ไม่มียอดต้องชำระ กด <span class="font-semibold">"ชำระเงิน"</span> เพื่อยืนยันคำสั่งซื้อได้เลย</>}>
+                กด <span class="font-semibold">"ชำระเงิน"</span> ระบบจะเปิดหน้าชำระเงินในหน้าต่างใหม่ เพื่อ{METHOD_HINT[p.method()]} {formatTHB(props.amount)}
+              </Show>
             </p>
           }
         >

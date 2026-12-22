@@ -11,9 +11,11 @@ import { landingPagePublishErrors, landingPagePublishStatus } from "~/components
 import { useAdminContent } from "~/lib/adminContentStore";
 import { PROMOTION_PAGE_STATUS_META, promotionPageHref, validatePublishRequirements, type PromotionPage } from "~/lib/adminContent";
 import { formatMarketingDateTime } from "~/lib/adminMarketing";
-import { emptyBanners, isBuiltinSectionType, type HomepageSection, type HomepageSectionType } from "~/lib/pageSections";
+import { adDealSettings, emptyBanners, isAdSectionType, isBuiltinSectionType, type HomepageSection, type HomepageSectionType } from "~/lib/pageSections";
 import { writePreviewDraft } from "~/lib/adminPreviewDraft";
 import { pushToast } from "~/lib/toast";
+import { adPreviewState, hasAdSection, setAdPreviewState } from "~/lib/adDealPage";
+import { AD_DEAL_STATES, type AdDealState } from "~/lib/adDealTexts";
 import { BuilderCanvas, DEVICE_LABEL, DEVICE_WIDTH, type BuilderDevice, type SectionAction } from "./BuilderCanvas";
 import { InsertMenu, LayersList, LibraryPanel, PanelSection, useDisclosure } from "./BuilderPanels";
 import { SectionTypeIcon } from "~/components/admin/content/SectionTypeIcon";
@@ -139,7 +141,15 @@ export function PageBuilder(props: { page: PromotionPage }) {
   // ---- edits --------------------------------------------------------------
   const indexOf = (id: string) => sections().findIndex((s) => s.id === id);
   const commit = (next: HomepageSection[], mergeKey?: string) => history.commit(next, mergeKey);
-  const updateSection = (id: string, next: HomepageSection) => commit(sections().map((s) => (s.id === id ? next : s)), `edit:${id}`);
+  const updateSection = (id: string, next: HomepageSection) => {
+    // Every ads section of a page runs on one campaign (one clock), so picking it on one sets it on all.
+    const before = sections().find((s) => s.id === id);
+    const campaignId = isAdSectionType(next.type) && before && adDealSettings(before).campaignId !== adDealSettings(next).campaignId ? adDealSettings(next).campaignId : undefined;
+    commit(
+      sections().map((s) => (s.id === id ? next : campaignId !== undefined && isAdSectionType(s.type) ? { ...s, adDeal: { ...adDealSettings(s), campaignId } } : s)),
+      `edit:${id}`,
+    );
+  };
   const moveTo = (from: number, to: number) => {
     const list = [...sections()];
     if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return;
@@ -148,7 +158,9 @@ export function PageBuilder(props: { page: PromotionPage }) {
     commit(list);
   };
   const insertAt = (index: number, type: HomepageSectionType) => {
-    const created = createBuilderSection(type);
+    let created = createBuilderSection(type);
+    const adCampaignId = isAdSectionType(type) ? sections().filter((s) => isAdSectionType(s.type)).map((s) => adDealSettings(s).campaignId).find(Boolean) : undefined;
+    if (adCampaignId) created = { ...created, adDeal: { ...adDealSettings(created), campaignId: adCampaignId } };
     const list = [...sections()];
     list.splice(Math.max(0, Math.min(index, list.length)), 0, created);
     commit(list);
@@ -576,6 +588,7 @@ export function PageBuilder(props: { page: PromotionPage }) {
             <SheetModal open={insertSheetAt() !== null} onOpenChange={(open) => !open && setInsertSheetAt(null)} title="เพิ่มส่วน" height="auto">
               <div class="min-h-0 flex-1 overflow-y-auto px-4 py-2">
                 <InsertMenu
+                  homepage={page().isHomepage}
                   onPick={(type) => {
                     const at = insertSheetAt() ?? sections().length;
                     setInsertSheetAt(null);
@@ -591,7 +604,7 @@ export function PageBuilder(props: { page: PromotionPage }) {
           <aside ref={leftScroller} class="flex w-[272px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface-card">
             <PanelSection title="คลังส่วน" open={libraryOpen()} onToggle={toggleLibrary}>
               <p class="mb-3 text-xs text-ink-gray">ลากไปวางบนหน้า หรือคลิกเพื่อเพิ่มต่อจากส่วนที่เลือก</p>
-              <LibraryPanel onStartDrag={dnd.start} onPick={insertAfterSelection} consumedClick={dnd.consumedClick} />
+              <LibraryPanel homepage={page().isHomepage} onStartDrag={dnd.start} onPick={insertAfterSelection} consumedClick={dnd.consumedClick} />
             </PanelSection>
             <div class="border-t border-border" />
             <PanelSection title="รายการส่วน" count={sections().length} open={layersOpen()} onToggle={toggleLayers}>
@@ -679,7 +692,8 @@ function Row(props: { label: string; children: JSX.Element }) {
 function BuilderPreview(props: { page: PromotionPage; initialDevice: BuilderDevice; onClose: () => void }) {
   const [device, setDevice] = createSignal<BuilderDevice>(props.initialDevice);
   const draftId = writePreviewDraft("promotion-page", untrack(() => props.page));
-  const src = `/admin/preview/promotion-pages/${props.page.id}?embed=1${draftId ? `&draft=${draftId}` : ""}`;
+  const hasAds = untrack(() => hasAdSection(props.page.sections));
+  const src = () => `/admin/preview/promotion-pages/${props.page.id}?embed=1${draftId ? `&draft=${draftId}` : ""}${hasAds ? `&adstate=${adPreviewState()}` : ""}`;
   onMount(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
     window.addEventListener("keydown", onKey);
@@ -698,13 +712,23 @@ function BuilderPreview(props: { page: PromotionPage; initialDevice: BuilderDevi
             )}
           </For>
         </div>
+        <Show when={hasAds}>
+          <select
+            value={adPreviewState()}
+            onChange={(e) => setAdPreviewState(e.currentTarget.value as AdDealState)}
+            aria-label="สถานะที่ดูตัวอย่าง"
+            class="h-10 min-w-0 max-w-[40%] rounded-pill border border-border bg-surface-card px-3 text-sm text-ink"
+          >
+            <For each={AD_DEAL_STATES}>{(s) => <option value={s.value}>{s.label}</option>}</For>
+          </select>
+        </Show>
         <button type="button" onClick={props.onClose} aria-label="ปิดตัวอย่าง" class="flex size-10 items-center justify-center rounded-pill text-ink-gray hover:bg-surface-pink">
           <CloseXIcon class="size-4" />
         </button>
       </div>
       <div class="flex min-h-0 flex-1 justify-center overflow-auto p-0 sm:p-4">
         <iframe
-          src={src}
+          src={src()}
           title="ตัวอย่างหน้า"
           class="h-full max-w-full shrink-0 border-0 bg-white shadow-card"
           classList={{ "sm:rounded-card": device() !== "desktop" }}

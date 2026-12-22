@@ -1,10 +1,13 @@
-import { Show } from "solid-js";
+import { Show, type Accessor } from "solid-js";
 import { A } from "@solidjs/router";
 import { Header } from "~/components/shared/Header";
 import { Footer } from "~/components/shared/Footer";
 import { Container } from "~/components/shared/Container";
 import { AdminHeroSlide } from "~/components/home/HeroBanner";
 import { HomepageSections, useSectionProducts } from "~/components/home/HomepageSections";
+import { AdDealBar } from "~/components/home/AdDealSections";
+import { AdDealProvider, hasAdSection } from "~/lib/adDealPage";
+import type { AdDealState } from "~/lib/adDealTexts";
 import { ListingHeading } from "~/components/products/ListingHeading";
 import { ProductCollectionListing } from "~/components/products/ProductCollectionListing";
 import type { HomepageSection } from "~/lib/pageSections";
@@ -47,7 +50,19 @@ function SectionListing(props: { section: HomepageSection }) {
   );
 }
 
-export function PromotionPageView(props: { page: PromotionPage }) {
+/** `adPreview`: Admin's full-page preview of an ads deal page (a pretend clock at that moment, nothing stored). */
+export function PromotionPageView(props: { page: PromotionPage; adPreview?: Accessor<AdDealState> }) {
+  return (
+    <Show when={hasAdSection(props.page.sections)} fallback={<PageBody page={props.page} />}>
+      <AdDealProvider sections={props.page.sections.filter((s) => s.enabled)} preview={props.adPreview}>
+        <PageBody page={props.page} />
+        <AdDealBar />
+      </AdDealProvider>
+    </Show>
+  );
+}
+
+function PageBody(props: { page: PromotionPage }) {
   const p = () => props.page;
   const catalog = useProductCatalog();
   const hasSections = () => p().sections.length > 0;

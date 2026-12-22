@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
-import { A, useNavigate, useSearchParams } from "@solidjs/router";
+import { A, useBeforeLeave, useNavigate, useSearchParams, type BeforeLeaveEventArgs } from "@solidjs/router";
 import { Header } from "~/components/shared/Header";
 import { Footer } from "~/components/shared/Footer";
 import { Container } from "~/components/shared/Container";
@@ -22,6 +22,7 @@ import {
   isCouponActive,
   isShippingCoupon,
   withCouponPicked,
+  dealLockedCoupons,
   type Coupon,
   type DeliveryOptionId,
 } from "~/lib/cartSelectors";
@@ -57,8 +58,10 @@ import { focusFirstInvalid } from "~/lib/validators";
 import { recordExternalCodeUse } from "~/lib/externalCodes";
 import { pushToast } from "~/lib/toast";
 import { AdDealBanner, adDealCartStates } from "~/components/shared/CartPromoBanners";
+import { CheckoutLeaveSheet } from "~/components/checkout/CheckoutLeaveSheet";
 import { AdDealExpiredSheet } from "~/components/checkout/AdDealExpiredSheet";
-import { markAdClockExpiryNoticeSeen, setAdClockHold } from "~/lib/adDealClock";
+import { uncollectedAdCodes } from "~/lib/adDealCoupons";
+import { collectAdCoupons, markAdClockExpiryNoticeSeen, setAdClockHold } from "~/lib/adDealClock";
 
 /**
  * Figma node 146:8484. Reuses the exact same shared cart state and pricing
@@ -87,6 +90,13 @@ export default function CheckoutPage() {
   const adDealsInOrder = createMemo(() => adDealCartStates(catalog.adDeals(), resolvedLines()));
   const expiredDeals = () => adDealsInOrder().filter((d) => !d.live && !d.expiryNoticeSeen);
   const closeExpiredNotice = () => expiredDeals().forEach((d) => markAdClockExpiryNoticeSeen(d.clockKey));
+  // Came straight here with a deal's products without collecting its coupons (or not all of them): collected now, then
+  // applied like any collected coupon. Signed-in members only, as on the ads page; a guest who signs in here gets them
+  // then. Not during a held payment: the total being paid must not change.
+  createEffect(() => {
+    if (!catalog.ready() || !auth.isAuthenticated()) return;
+    for (const d of adDealsInOrder()) if (d.live && !d.held) collectAdCoupons(d.clockKey, uncollectedAdCodes(d, storefrontMarketing.adsCoupons()));
+  });
   const hasUnavailableItem = createMemo(() => resolvedLines().some(({ product }) => product.stockLeft !== undefined && product.stockLeft <= 0));
 
   // Phase 04 — saved addresses come through the address book (repository
@@ -203,8 +213,11 @@ export default function CheckoutPage() {
     computeCheckoutTotals({ subtotal: subtotal(), promoDiscount: promoDiscount(), lines: pricedLines(), coupons: list, shippingFee: 0 }).couponDiscount;
   const shippingOff = (c: Coupon) =>
     computeCheckoutTotals({ subtotal: subtotal(), promoDiscount: promoDiscount(), lines: pricedLines(), coupons: [c], shippingFee: shippingFee() }).shippingDiscount;
+  // An ads deal's "ใช้เฉพาะสินค้าดีลนี้" coupon that works on this order: only that deal's coupons are used, picked by
+  // Checkout, with no picker. The shopper's own pick is kept and comes back once the deal ends or its products leave the cart.
+  const dealCoupons = createMemo(() => dealLockedCoupons(storefrontMarketing.checkoutCoupons(), couponUsable));
   const bestCoupons = createMemo(() => {
-    const usableAll = storefrontMarketing.checkoutCoupons().filter(couponUsable);
+    const usableAll = (dealCoupons() ?? storefrontMarketing.checkoutCoupons()).filter(couponUsable);
     // คูปองส่งฟรี: its own slot, the one that takes the most off the shipping fee.
     let bestShipping: Coupon | undefined;
     for (const c of usableAll.filter(isShippingCoupon)) if (shippingOff(c) > (bestShipping ? shippingOff(bestShipping) : 0)) bestShipping = c;
@@ -225,7 +238,7 @@ export default function CheckoutPage() {
     setPickedCoupons(list);
   };
   const coupons = (): Coupon[] => {
-    const list = (couponChosenByShopper() ? pickedCoupons() : bestCoupons()).filter(couponUsable);
+    const list = (couponChosenByShopper() && !dealCoupons() ? pickedCoupons() : bestCoupons()).filter(couponUsable);
     // Stacking rules can change in Admin after a pick: keep only what may still go together.
     return list.reduce<Coupon[]>((kept, c) => (canAddCoupon(kept, c) ? [...kept, c] : kept), []);
   };
@@ -337,9 +350,34 @@ export default function CheckoutPage() {
     }),
   );
 
+  // Leaving with something still to pay for (Back, the logo, a link): asked once per visit (`CheckoutLeaveSheet`). Not while
+  // a payment is open or after it's paid, and not for the cart link, which is how the order is changed. Closing the tab
+  // can't be asked in our own words (browsers only show theirs), so it isn't.
+  const [leaving, setLeaving] = createSignal<BeforeLeaveEventArgs>();
+  let leaveAsked = false;
+  useBeforeLeave((e) => {
+    if (leaveAsked || e.defaultPrevented || order() || resolvedLines().length === 0 || payment.waiting()) return;
+    if (typeof e.to === "string" && /^\/(cart|checkout)(?:[?#]|$)/.test(e.to)) return;
+    e.preventDefault();
+    leaveAsked = true;
+    setLeaving(e);
+  });
+  const leave = () => {
+    const e = leaving();
+    setLeaving(undefined);
+    e?.retry(true);
+  };
+
   return (
     <>
       <Header minimal />
+      <CheckoutLeaveSheet
+        open={!!leaving()}
+        onStay={() => setLeaving(undefined)}
+        onLeave={leave}
+        deal={adDealsInOrder().find((d) => d.live && !d.held)}
+        saved={totals().promoDiscount + totals().couponDiscount + totals().coinDiscount + totals().shippingDiscount}
+      />
       {/* Icon sits inline at the start of the sentence, so icon + text center as one block; the wrap is
           balanced so phones get two even lines instead of "ปลอดภัย" alone. */}
       {/* Checkout form only: gone once the order is paid (success page). */}
@@ -372,9 +410,10 @@ export default function CheckoutPage() {
                 <div ref={formColumn} class="flex min-w-0 flex-1 flex-col gap-6 rounded-t-card bg-white p-4 lg:rounded-card lg:p-6">
                   <For each={adDealsInOrder()}>{(deal) => <AdDealBanner deal={deal} />}</For>
                   <AdDealExpiredSheet
-                    open={expiredDeals().length > 0}
+                    open={expiredDeals().length > 0 && !leaving()}
                     onClose={closeExpiredNotice}
                     hadCoupons={expiredDeals().some((d) => d.codes.length > 0)}
+                    wasLocked={expiredDeals().some((d) => storefrontMarketing.adsCoupons().some((a) => a.coupon.dealOnly && d.codes.includes(a.coupon.code)))}
                     total={totals().total}
                   />
                   <Show when={addressBook.ready()} fallback={<AddressSkeleton />}>
@@ -506,6 +545,7 @@ export default function CheckoutPage() {
                         totals={totals()}
                         coupons={coupons()}
                         couponAutoPicked={couponAutoPicked()}
+                        couponsLocked={!!dealCoupons()}
                         onApplyCoupon={(c) => chooseCoupons(withCouponPicked(coupons(), c))}
                         onRemoveCoupon={(code) => chooseCoupons(coupons().filter((c) => c.code !== code))}
                         couponUsesByShopper={couponUsesByShopper}
@@ -548,6 +588,7 @@ export default function CheckoutPage() {
                   totals={totals()}
                   coupons={coupons()}
                   couponAutoPicked={couponAutoPicked()}
+                  couponsLocked={!!dealCoupons()}
                   onApplyCoupon={(c) => chooseCoupons(withCouponPicked(coupons(), c))}
                   onRemoveCoupon={(code) => chooseCoupons(coupons().filter((c) => c.code !== code))}
                   couponUsesByShopper={couponUsesByShopper}

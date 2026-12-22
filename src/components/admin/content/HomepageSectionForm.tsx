@@ -6,7 +6,8 @@ import { HeroAssetsEditor } from "./HeroAssetsEditor";
 import { DestinationSelector, destinationError } from "./DestinationSelector";
 import { ProductSkuPicker } from "~/components/admin/ProductSkuPicker";
 import { HOMEPAGE_PRODUCT_SOURCE_META, type HomepageContentLayout, type HomepageProductSource, type HomepageSection } from "~/lib/adminHomepage";
-import { BUILTIN_SECTION_META, isBuiltinSectionType, validateHeroAssets, type BuiltinSectionType } from "~/lib/pageSections";
+import { AdDealFields, adSectionFieldErrors } from "./AdDealFields";
+import { BUILTIN_SECTION_META, isAdSectionType, isBuiltinSectionType, validateHeroAssets, type BuiltinSectionType } from "~/lib/pageSections";
 import { Toggle } from "~/components/admin/Toggle";
 import { mediaErrors } from "~/lib/media";
 import type { FormErrors } from "~/lib/adminFormValidation";
@@ -46,6 +47,7 @@ export function sectionFieldErrors(section: HomepageSection, opts?: { requireFut
   // Built-in blocks pull their own data; the heading override is optional, so there is nothing to fill in.
   if (isBuiltinSectionType(section.type)) return e;
   if (!section.name.trim()) e.name = "กรุณากรอกชื่อส่วน";
+  if (isAdSectionType(section.type)) return { ...e, ...adSectionFieldErrors(section) };
   // Page-builder types: their own rules; only the countdown banner also has the shared button below.
   if (section.type === "banner_slider" || section.type === "banner_grid" || section.type === "product_grid" || section.type === "divider") {
     return { ...e, ...blockSectionFieldErrors(section, opts) };
@@ -107,7 +109,7 @@ export function HomepageSectionForm(props: { section: HomepageSection; onChange:
   const hasBanners = () => s().type === "hero" || s().type === "promotion_banner" || s().type === "content";
   const hasEyebrow = () => s().type === "hero" || s().type === "content" || s().type === "cta";
   /** Page-builder types without heading text of their own (pictures only, or spacing). */
-  const noTextFields = () => s().type === "banner_slider" || s().type === "banner_grid" || s().type === "divider";
+  const noTextFields = () => isAdSectionType(s().type) || s().type === "banner_slider" || s().type === "banner_grid" || s().type === "divider";
   const isCountdown = () => s().type === "countdown_banner";
   const isProductGrid = () => s().type === "product_grid";
   /** The shared "ปุ่ม" block: the original types plus the countdown banner. product_grid has its own "ดูทั้งหมด" link. */
@@ -126,6 +128,9 @@ export function HomepageSectionForm(props: { section: HomepageSection; onChange:
       </Show>
       <Show when={s().type === "banner_grid"}>
         <BannerGridFields section={s()} patch={patch} errors={props.errors} />
+      </Show>
+      <Show when={isAdSectionType(s().type)}>
+        <AdDealFields section={s()} patch={patch} errors={props.errors} />
       </Show>
       <Show when={s().type === "divider"}>
         <DividerFields section={s()} patch={patch} />

@@ -117,6 +117,10 @@ export const isStorefrontPromotion = (p: Pick<Promotion, "type">) => STOREFRONT_
 /** Types counted in baht or pieces ("นับจาก"), which also get a progress banner in the cart ("แสดงในตะกร้า"). */
 export const promotionUsesCondition = (type: PromotionType) => type === "free_shipping" || type === "gift_with_purchase" || type === "tiered_discount";
 
+/** Which "การใช้ร่วมกับโปรอื่น" group a promotion belongs to (same groups as the cart engine's tags). */
+export const promotionCombinableKind = (type: PromotionType): CombinableKind =>
+  type === "percent_off" || type === "baht_off" ? "product_discount" : type === "free_shipping" || type === "gift_with_purchase" ? "gift_shipping" : "cart_deal";
+
 /** Whether a product takes part (badge on its card / PDP): a bundle or buy X get Y by its items, the rest by their product scope. */
 export function promotionTouchesProduct(p: Pick<Promotion, "type" | "productIds" | "bundleItems" | "buyItems" | "getItems">, productId: string): boolean {
   if (p.type === "bundle") return (p.bundleItems ?? []).some((i) => i.productId === productId);
@@ -190,12 +194,17 @@ export function formatCombinable(list: CombinableKind[] | undefined): string {
   return `ใช้ร่วมไม่ได้กับ ${excluded.map((k) => COMBINABLE_META[k].label).join(", ")}`;
 }
 
+/** What an "ใช้เฉพาะสินค้าดีลนี้" coupon allows: everything but other coupons (its campaign keeps other discounts off the deal's products, `DEAL_ONLY_CAMPAIGN_KINDS`). */
+export const DEAL_ONLY_COUPON_KINDS: CombinableKind[] = COMBINABLE_KINDS.filter((k) => k !== "coupon");
+/** What the products of a campaign with such a coupon still get besides the special price: the coupon, gifts and free shipping. No other discount. */
+export const DEAL_ONLY_CAMPAIGN_KINDS: CombinableKind[] = ["flash_sale", "gift_shipping", "coupon"];
+
 /** A coupon's own "การใช้ร่วมกับโปรอื่น": unset = every promo kind but not other coupons (`stacksWithCoupons`). */
 export const couponCombinable = (list: CombinableKind[] | undefined): CombinableKind[] => list ?? COMBINABLE_KINDS.filter((k) => k !== "coupon");
 
 /** `formatCombinable` for a coupon (its unset means "not with other coupons"); a คูปองส่งฟรี always goes with everything. */
-export const formatCouponCombinable = (list: CombinableKind[] | undefined, kind?: "discount" | "shipping"): string =>
-  kind === "shipping" ? "ใช้ร่วมกับโปรและคูปองส่วนลดได้" : formatCombinable(couponCombinable(list));
+export const formatCouponCombinable = (list: CombinableKind[] | undefined, kind?: "discount" | "shipping", dealOnly?: boolean): string =>
+  dealOnly ? "ใช้เฉพาะสินค้าดีลนี้ ไม่ร่วมกับคูปองอื่น" : kind === "shipping" ? "ใช้ร่วมกับโปรและคูปองส่วนลดได้" : formatCombinable(couponCombinable(list));
 
 /** "฿590" or "3 ชิ้น". */
 export function formatPromotionThreshold(condition: PromotionCondition, value: number): string {
@@ -503,6 +512,17 @@ export type Coupon = {
   showOnHome: boolean;
   /** Listed in Checkout's coupon picker. Any live code can still be typed in at Checkout. */
   showAtCheckout: boolean;
+  /**
+   * ใช้เฉพาะหน้าแอด: only collectable on the ads landing page whose campaign picked it (`FlashPersonalClock.couponIds`),
+   * and usable at Checkout only by a shopper who collected it, until their own clock runs out. Never on Home, never
+   * listed for others, and its code can't be typed in by anyone else. กลุ่มลูกค้า follows the campaign.
+   */
+  adsOnly?: boolean;
+  /**
+   * "ใช้เฉพาะสินค้าดีลนี้" (an adsOnly discount coupon): for its campaign's products only, no minimum spend, applied by
+   * Checkout by itself, and no other coupon can be used (or is shown) with it, except the same campaign's คูปองส่งฟรี.
+   */
+  dealOnly?: boolean;
   /** Products / SKUs it's limited to (empty `variantIds` = every option). Unset or empty = ทั้งร้าน. Min spend and the discount count only these lines. */
   productScope?: ProductSkuRef[];
   /** กลุ่มลูกค้า. Unset = everyone. The storefront hides it from (and refuses its code for) shoppers outside it. */
@@ -551,7 +571,8 @@ export function formatCouponUsage(used: number, limit: number | undefined): stri
 }
 
 /** Where a coupon appears on the storefront ("หน้าแรก, ชำระเงิน"). */
-export function formatCouponPlacement(c: Pick<Coupon, "showOnHome" | "showAtCheckout">): string {
+export function formatCouponPlacement(c: Pick<Coupon, "showOnHome" | "showAtCheckout" | "adsOnly">): string {
+  if (c.adsOnly) return "หน้าแอดเท่านั้น";
   const places = [c.showOnHome && "หน้าแรก", c.showAtCheckout && "หน้าชำระเงิน"].filter(Boolean);
   return places.length > 0 ? places.join(", ") : "กรอกโค้ดเท่านั้น";
 }
@@ -574,9 +595,12 @@ export function normalizeCoupons(list: Coupon[]): Coupon[] {
   return (list as StoredCoupon[]).map(({ discountType, discountValue, description: _d, usageCount: _u, ...c }) => {
     const type: CouponDiscountType = discountType === "percent" || discountType === "percentage" ? "percent" : "baht";
     const kind: CouponKind = c.kind === "shipping" ? "shipping" : "discount";
+    const dealOnly = !!c.adsOnly && !!c.dealOnly && kind === "discount";
     return {
       ...c,
       kind,
+      dealOnly: dealOnly || undefined,
+      minSpend: dealOnly ? undefined : c.minSpend,
       shippingCap: kind === "shipping" && c.shippingCap ? c.shippingCap : undefined,
       discountType: type,
       discount: c.discount ?? discountValue ?? 0,
@@ -588,12 +612,13 @@ export function normalizeCoupons(list: Coupon[]): Coupon[] {
       extraConditions: typeof c.extraConditions === "string" && c.extraConditions.trim() ? c.extraConditions : undefined,
       // An empty list reads as ทั้งร้าน (unset); a draft can keep it, `couponPublishProblems` stops it going live.
       // A shipping code works on the whole order, never on chosen products.
-      productScope: c.productScope === undefined || kind === "shipping" ? undefined : normalizeSkuRefs(c.productScope),
-      showOnHome: !!c.showOnHome,
-      showAtCheckout: !!c.showAtCheckout,
-      audience: normalizeAudience(c.audience),
+      productScope: c.productScope === undefined || kind === "shipping" || dealOnly ? undefined : normalizeSkuRefs(c.productScope),
+      adsOnly: c.adsOnly ? true : undefined,
+      showOnHome: !c.adsOnly && !!c.showOnHome,
+      showAtCheckout: !c.adsOnly && !!c.showAtCheckout,
+      audience: c.adsOnly ? undefined : normalizeAudience(c.audience),
       // Kept as ticked (every kind ticked included): for a coupon, unset means "not with other coupons".
-      combinableWith: Array.isArray(c.combinableWith) ? COMBINABLE_KINDS.filter((k) => c.combinableWith!.includes(k)) : undefined,
+      combinableWith: dealOnly ? [...DEAL_ONLY_COUPON_KINDS] : Array.isArray(c.combinableWith) ? COMBINABLE_KINDS.filter((k) => c.combinableWith!.includes(k)) : undefined,
       tool: c.tool && COUPON_TOOLS.includes(c.tool) ? c.tool : undefined,
       status: normalizeMarketingStatus(c.status),
     };
@@ -643,6 +668,27 @@ const COUPON_SEEDS: Omit<Coupon, "id" | "createdAt" | "updatedAt">[] = [
   { code: "NEWSHIP", kind: "shipping", tool: "coupon_new", audience: { kind: "new" }, discountType: "baht", discount: 0, perCustomerLimit: 1, showOnHome: true, showAtCheckout: true, startDate: "2026-11-01", startTime: "00:00", endDate: "2026-12-31", endTime: "23:59", status: "active" },
 ];
 
+/** The ads landing page's coupons (/promotion/coupon-rush), with their own ids (`COUPON_RUSH.couponIds`). */
+const ADS_COUPON_SEEDS: Omit<Coupon, "createdAt" | "updatedAt">[] = (
+  [
+    { id: "coupon-ads-rush100", code: "RUSH100", discountType: "baht", discount: 100, dealOnly: true },
+    { id: "coupon-ads-rush15", code: "RUSH15", discountType: "percent", discount: 15, maxDiscount: 150, dealOnly: true },
+    { id: "coupon-ads-rushship", code: "RUSHSHIP", kind: "shipping", discountType: "baht", discount: 0 },
+  ] as const
+).map((c) => ({
+  ...c,
+  tool: "coupon",
+  adsOnly: true,
+  showOnHome: false,
+  showAtCheckout: false,
+  combinableWith: "dealOnly" in c ? [...DEAL_ONLY_COUPON_KINDS] : [...COMBINABLE_KINDS],
+  startDate: "2026-12-01",
+  startTime: "00:00",
+  endDate: "2027-12-31",
+  endTime: "23:59",
+  status: "active",
+}));
+
 const TODAY_LABEL = "17 ก.ย. 2569";
 /**
  * Seed ids are their position (`promo-001`, `coupon-002`, ...), stable across
@@ -656,8 +702,9 @@ export function buildMockPromotions(): Promotion[] {
   return PROMOTION_SEEDS.map((seed, i) => ({ ...seed, id: seedId("promo", i), createdAt: TODAY_LABEL, updatedAt: TODAY_LABEL }));
 }
 export function buildMockCoupons(): Coupon[] {
-  return COUPON_SEEDS.map((seed, i) => ({ ...seed, id: seedId("coupon", i), createdAt: TODAY_LABEL, updatedAt: TODAY_LABEL }));
+  return [...COUPON_SEEDS.map((seed, i) => ({ ...seed, id: seedId("coupon", i), createdAt: TODAY_LABEL, updatedAt: TODAY_LABEL })), ...buildAdsCoupons()];
 }
+export const buildAdsCoupons = (): Coupon[] => ADS_COUPON_SEEDS.map((seed) => ({ ...seed, createdAt: TODAY_LABEL, updatedAt: TODAY_LABEL }));
 
 // ---------------------------------------------------------------------------
 // Draft-first rule: what a saved แบบร่าง still lacks before it can be

@@ -17,6 +17,8 @@ import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
  */
 export type AdClock = {
   firstSeenAt: number;
+  /** The campaign's minutes when this clock started: a change in Admin only reaches shoppers who open the page after it. */
+  minutes?: number;
   collectedAt?: number;
   codes?: string[];
   /**
@@ -53,12 +55,20 @@ export function writeAdClock(clockKey: string, clock: AdClock | undefined) {
   window.dispatchEvent(new Event(MARKETING_CHANGED_EVENT));
 }
 
-/** Where the clock stands at `now`: its phase and the one moment every timer counts down to. */
-export function adClockWindow(clock: AdClock, durationMs: number, now = Date.now()): { phase: AdClockPhase; endsAt: number } {
-  const endsAt = clock.firstSeenAt + durationMs;
+/** Where the clock stands at `now`: its phase and the one moment every timer counts down to. `campaignMinutes` is for clocks saved before they kept their own minutes. */
+export function adClockWindow(clock: AdClock, campaignMinutes: number, now = Date.now()): { phase: AdClockPhase; endsAt: number } {
+  const endsAt = clock.firstSeenAt + (clock.minutes ?? campaignMinutes) * 60_000;
   const live = now < endsAt || (clock.heldAt !== undefined && clock.heldAt < endsAt);
   if (clock.collectedAt !== undefined) return { phase: live ? "collected" : "over", endsAt };
   return { phase: live ? "collect" : "missed", endsAt };
+}
+
+/** Adds coupons to the ones collected on this clock. The time doesn't change. */
+export function collectAdCoupons(clockKey: string, codes: string[]) {
+  const clock = readAdClock(clockKey);
+  const todo = codes.filter((c) => !clock?.codes?.includes(c));
+  if (!clock || todo.length === 0) return;
+  writeAdClock(clockKey, { ...clock, collectedAt: clock.collectedAt ?? Date.now(), codes: [...(clock.codes ?? []), ...todo] });
 }
 
 /** Starts or ends Checkout's hold on the deal (see `heldAt`); a hold only starts while the deal is still live. */
@@ -82,9 +92,9 @@ export function markAdClockExpiryNoticeSeen(clockKey: string) {
 export const isAdClockLive = (phase: AdClockPhase | undefined) => phase === "collect" || phase === "collected";
 
 /**
- * The demo ads campaign behind /lp/coupon-rush, seeded into แฟลชเซล (`flashSaleMigration.ts`) so its
- * special prices go through the same pricing as every flash sale. The landing page lists the
- * campaign's products and uses these minutes (collect and buy, together).
+ * The demo ads campaign behind /promotion/coupon-rush, seeded into แฟลชเซล (`flashSaleMigration.ts`) so its
+ * special prices go through the same pricing as every flash sale. These are only its starting values:
+ * the landing page and Checkout read the campaign as Admin saved it (minutes, products, coupons, on/off).
  */
 export const COUPON_RUSH = {
   campaignId: "ads-coupon-rush",
@@ -92,5 +102,14 @@ export const COUPON_RUSH = {
   minutes: 3,
   /** ราคาพิเศษ: ลด 30% from the normal price. */
   percentOff: 30,
+  /** Its coupons in Admin's coupon list (`ADS_COUPON_SEEDS`), in ticket order. */
+  couponIds: ["coupon-ads-rush100", "coupon-ads-rush15", "coupon-ads-rushship"],
   productIds: [...Array.from({ length: 12 }, (_, i) => `best-${i + 1}`), ...Array.from({ length: 10 }, (_, i) => `new-${i + 1}`)],
 } as const;
+
+/** Its page in หน้าแคมเปญ (seeded in `adminContent.ts`); the old address /lp/coupon-rush redirects there. */
+export const COUPON_RUSH_PAGE = { id: "promo-page-011", slug: "coupon-rush" } as const;
+/** A clock of its own for a new or duplicated ads campaign, so one campaign's time never uses up another's. */
+export const newAdClockKey = () => `ads-${Date.now().toString(36)}`;
+/** Most coupons one ads landing page shows. */
+export const MAX_AD_COUPONS = 3;

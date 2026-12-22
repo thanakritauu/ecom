@@ -5,6 +5,7 @@ import { PromotionPageView, PromotionPageNotFound } from "~/components/promotion
 import { PreviewModeBar } from "~/components/admin/preview/PreviewModeBar";
 import { readPreviewDraft } from "~/lib/adminPreviewDraft";
 import type { PromotionPage } from "~/lib/adminContent";
+import { AD_DEAL_STATES } from "~/lib/adDealTexts";
 
 /**
  * CMS Backoffice Polish §03 — Full Page Preview, opened in a new tab from
@@ -33,13 +34,16 @@ export default function AdminPromotionPagePreviewRoute() {
   const draftId = () => (Array.isArray(searchParams.draft) ? searchParams.draft[0] : searchParams.draft);
   const page = createMemo<PromotionPage | undefined>(() => readPreviewDraft<PromotionPage>("promotion-page", draftId()) ?? store.getById(params.id));
 
+  /** `?adstate=`: the moment an ads deal page is previewed at. */
+  const adState = () => AD_DEAL_STATES.find((s) => s.value === searchParams.adstate)?.value ?? "collect";
+
   return (
     <>
       <Show when={!embedded()}>
         <PreviewModeBar label={page()?.name} />
       </Show>
       <Show when={page()} fallback={<PromotionPageNotFound slug={params.id} />}>
-        {(p) => <PromotionPageView page={p()} />}
+        {(p) => <PromotionPageView page={p()} adPreview={adState} />}
       </Show>
     </>
   );

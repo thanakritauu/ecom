@@ -1,53 +1,70 @@
-import { COUPON_RUSH } from "./adDealClock";
-import type { Coupon } from "./cartSelectors";
-import { EVERYONE_COUPON_BADGE } from "./marketingAudience";
+import { couponStamp, type Coupon } from "./cartSelectors";
 import type { AdDealState } from "./productCatalog";
-import type { ProductSkuRef } from "./productSkuRef";
+import { adText } from "./adDealTexts";
+import { isRichTextEmpty } from "./richText";
 
 /**
- * The ads landing page's coupons (`/lp/coupon-rush`), one definition for the landing's tickets and
- * their detail sheet, and for Checkout, where the ones the shopper collected are offered and applied
- * like any coupon until the deal's clock runs out.
- * Prototype only: Dev moves them to real coupons with a per-shopper expiry.
+ * The ads landing page's coupons: Admin's "ใช้เฉพาะหน้าแอด" coupons that the campaign picked. One
+ * definition for the landing's tickets and their detail sheet, and for Checkout, where the ones the
+ * shopper collected are offered and applied like any coupon until their own clock runs out.
+ * Prototype only: the per-shopper expiry must be enforced by the backend.
  */
-type RushCouponTerms = Pick<Coupon, "kind" | "label" | "amountLabel" | "capLabel" | "discountType" | "discount" | "maxDiscount" | "minSpend">;
 
-const RUSH_TERMS: Record<string, RushCouponTerms> = {
-  RUSH100: { kind: "discount", label: "ลด ฿100", amountLabel: "ลด ฿100", discountType: "baht", discount: 100, minSpend: 299 },
-  RUSH15: { kind: "discount", label: "ลด 15% (สูงสุด ฿150)", amountLabel: "ลด 15%", capLabel: "ลดสูงสุด ฿150", discountType: "percent", discount: 15, maxDiscount: 150, minSpend: 599 },
-  RUSHSHIP: { kind: "shipping", label: "ส่งฟรีทั้งหมด", amountLabel: "ส่งฟรี", capLabel: "ทุกขนส่ง", discountType: "baht", discount: 0, minSpend: 0 },
-};
+/** A live ads-only coupon as the storefront builds it, with its Admin id (what a campaign refers to). */
+export type AdsCoupon = { id: string; coupon: Coupon };
 
-export const RUSH_COUPON_CODES = Object.keys(RUSH_TERMS);
+/** What a coupon takes from its campaign. */
+type CouponCampaign = { couponIds: string[]; productIds: string[]; minutes: number };
 
-const RUSH_SCOPE: ProductSkuRef[] = COUPON_RUSH.productIds.map((productId) => ({ productId, variantIds: [] }));
-const RUSH_EXTRA = `<p>ใช้ได้ภายใน ${COUPON_RUSH.minutes} นาทีนับจากเปิดหน้านี้ครั้งแรก รวมเวลาเก็บคูปองและชำระเงิน หมดเวลาแล้วใช้ไม่ได้</p>`;
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** One rush coupon, ending with the shopper's clock (`expiresAt` = the clock's deadline). */
-export function rushCoupon(code: string, endsAt: number): Coupon {
-  const terms = RUSH_TERMS[code];
-  return {
-    ...terms,
-    code,
-    usedCount: 0,
-    expiresAt: new Date(endsAt).toISOString(),
-    expiresLabel: "หมดอายุแล้ว",
-    audienceLabel: EVERYONE_COUPON_BADGE,
-    // The deal's products only (the shipping coupon covers the whole order's fee).
-    productScope: terms.kind === "shipping" ? undefined : RUSH_SCOPE,
-    // Stacks with the other two and with the deal's special price ("ใช้คู่กับคูปองได้").
-    combinableWith: ["flash_sale", "product_discount", "cart_deal", "gift_shipping", "coupon"],
-    extraConditions: RUSH_EXTRA,
-  };
+/** The campaign's coupons in its order, ending with the shopper's clock (`endsAt`). `terms`: the page's own wording of the time limit (plain text). */
+export function campaignCoupons(campaign: CouponCampaign, ads: AdsCoupon[], endsAt: number, terms = adText(undefined, "terms", { minutes: campaign.minutes })): Coupon[] {
+  const clockTerms = `<p>${escapeHtml(terms)}</p>`;
+  return campaign.couponIds.flatMap((id) => {
+    const c = ads.find((a) => a.id === id)?.coupon;
+    if (!c) return [];
+    return [
+      {
+        ...c,
+        capLabel: c.kind !== "shipping" && c.maxDiscount ? `ลดสูงสุด ฿${c.maxDiscount.toLocaleString("th-TH")}` : c.capLabel,
+        startsAt: undefined,
+        expiresAt: new Date(endsAt).toISOString(),
+        expiresLabel: "หมดอายุแล้ว",
+        // No products of its own = the campaign's products (the shipping coupon covers the whole order's fee).
+        productScope: c.kind === "shipping" ? undefined : (c.productScope ?? campaign.productIds.map((productId) => ({ productId, variantIds: [] }))),
+        extraConditions: isRichTextEmpty(c.extraConditions) ? clockTerms : `${c.extraConditions}${clockTerms}`,
+      },
+    ];
+  });
+}
+
+/** "สิทธิ์หมดแล้ว" when every use Admin allowed is gone (its dates and this shopper's clock are handled apart). */
+export const couponUsedUp = (c: Coupon) => (couponStamp({ ...c, expiresAt: "9999-12-31" }) === "soldout" ? ("soldout" as const) : undefined);
+
+/**
+ * The deal's coupons this shopper hasn't collected: Checkout collects them by itself (`collectAdCoupons`), so buying
+ * straight from the ads page without tapping "เก็บ" never costs the discount.
+ */
+export function uncollectedAdCodes(deal: AdDealState, ads: AdsCoupon[]): string[] {
+  if (!deal.live) return [];
+  return campaignCoupons(deal, ads, deal.endsAt)
+    .filter((c) => !deal.codes.includes(c.code) && couponUsedUp(c) === undefined)
+    .map((c) => c.code);
 }
 
 /**
- * The rush coupons Checkout offers: the ones collected, while the deal is live. While Checkout holds the
+ * The ads coupons Checkout offers: the ones collected, while the deal is live. While Checkout holds the
  * deal for an open payment they stay valid past the deadline (an `expiresAt` a day on), so the total
  * the shopper is paying never changes under them.
  */
-export function adDealCoupons(deals: AdDealState[], now = Date.now()): Coupon[] {
+export function adDealCoupons(deals: AdDealState[], ads: AdsCoupon[], now = Date.now()): Coupon[] {
   return deals
     .filter((d) => d.live)
-    .flatMap((d) => d.codes.filter((code) => code in RUSH_TERMS).map((code) => rushCoupon(code, d.held ? Math.max(d.endsAt, now) + 24 * 3600_000 : d.endsAt)));
+    .flatMap((d) =>
+      campaignCoupons(d, ads, d.held ? Math.max(d.endsAt, now) + 24 * 3600_000 : d.endsAt)
+        .filter((c) => d.codes.includes(c.code))
+        .map((c) => ({ ...c, adDealId: d.id })),
+    )
+    .filter((c, i, all) => all.findIndex((x) => x.code === c.code) === i);
 }

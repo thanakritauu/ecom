@@ -4,7 +4,7 @@ import { normalizeAudience, type Audience } from "./marketingAudience";
 import { formatMarketingDate, normalizeCombinable, normalizeMarketingStatus, type CombinableKind, type MarketingPhase, type MarketingStatus } from "./adminMarketing";
 import { flashPricesOf, normalizeFlashSaleConfig, type FlashSaleConfig } from "./flashSalePricing";
 import { FLASH_CAMPAIGNS_STORAGE_KEY } from "./flashSaleMigration";
-import { adClockWindow, isAdClockLive, readAdClock } from "./adDealClock";
+import { adClockWindow, COUPON_RUSH, isAdClockLive, MAX_AD_COUPONS, readAdClock } from "./adDealClock";
 
 export { FLASH_CAMPAIGNS_STORAGE_KEY, bangkokDateTime, migrateFlashCampaigns } from "./flashSaleMigration";
 
@@ -30,8 +30,11 @@ export { FLASH_CAMPAIGNS_STORAGE_KEY, bangkokDateTime, migrateFlashCampaigns } f
  */
 export type FlashScheduleKind = "range" | "daily" | "personal";
 
-/** `personal` only: which landing page's clock, and its minutes from the first visit (เก็บคูปองและซื้อให้เสร็จภายในเวลานี้). */
-export type FlashPersonalClock = { clockKey: string; minutes: number };
+/**
+ * `personal` only: which landing page's clock, its minutes from the first visit (เก็บคูปองและซื้อให้เสร็จภายในเวลานี้),
+ * and the coupons to collect there: ids of "ใช้เฉพาะหน้าแอด" coupons (`Coupon.adsOnly`), in ticket order.
+ */
+export type FlashPersonalClock = { clockKey: string; minutes: number; couponIds: string[] };
 
 export type FlashCampaignItem = { productId: string; flash: FlashSaleConfig };
 
@@ -117,7 +120,7 @@ export function flashCampaignPhase(c: FlashSaleCampaign, now = Date.now()): Mark
 export function personalClockWindow(c: FlashSaleCampaign, now = Date.now()) {
   if (c.schedule !== "personal" || !c.personal) return undefined;
   const clock = readAdClock(c.personal.clockKey);
-  return clock ? adClockWindow(clock, c.personal.minutes * 60_000, now) : undefined;
+  return clock ? adClockWindow(clock, c.personal.minutes, now) : undefined;
 }
 
 /** The round running right now (clipped to the outer bounds), or undefined when the campaign isn't selling now. */
@@ -234,6 +237,7 @@ export function flashCampaignPublishProblems(c: FlashSaleCampaign, productById: 
     else if (from !== undefined && to <= from) missing.push("ช่วงเวลา");
   } else if (c.schedule === "personal") {
     if (!c.personal) missing.push("เวลานับเฉพาะคน");
+    else if (c.personal.couponIds.length === 0) missing.push("คูปองในหน้าแอด");
   } else if (!c.dailyAllDay && !dailyRound(c, 0)) missing.push("เวลารอบรายวัน");
   if (c.audience?.kind === "tiers" && !c.audience.tiers?.length) missing.push("กลุ่มลูกค้า");
   const priced = c.items.filter((i) => {
@@ -250,10 +254,12 @@ export function flashCampaignPublishProblems(c: FlashSaleCampaign, productById: 
 // ---------------------------------------------------------------------------
 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
-/** Older data stored collect and use minutes separately; the collect minutes are now the one deadline. */
+/** Older data stored collect and use minutes separately (the collect minutes are now the one deadline) and had no coupon list (the landing page's own three). */
 const personalOf = (p: (Partial<FlashPersonalClock> & { collectMinutes?: number }) | undefined): FlashPersonalClock | undefined => {
   const minutes = p?.minutes ?? p?.collectMinutes;
-  return p && typeof p.clockKey === "string" && p.clockKey && typeof minutes === "number" && minutes > 0 ? { clockKey: p.clockKey, minutes } : undefined;
+  return p && typeof p.clockKey === "string" && p.clockKey && typeof minutes === "number" && minutes > 0
+    ? { clockKey: p.clockKey, minutes, couponIds: (Array.isArray(p.couponIds) ? p.couponIds.filter((id) => typeof id === "string") : [...COUPON_RUSH.couponIds]).slice(0, MAX_AD_COUPONS) }
+    : undefined;
 };
 
 export function normalizeFlashCampaigns(list: FlashSaleCampaign[]): FlashSaleCampaign[] {

@@ -1,7 +1,9 @@
 import { createMemo, For, Show } from "solid-js";
 import { useStorefrontPromotions } from "~/lib/storefrontPromotions";
-import { promotionBadgeLabel, promotionIsStoreWide, promotionTouchesProduct } from "~/lib/adminMarketing";
+import { promotionBadgeLabel, promotionCombinableKind, promotionIsStoreWide, promotionTouchesProduct } from "~/lib/adminMarketing";
 import type { Product } from "~/lib/types";
+import type { FlashPricedProduct } from "~/lib/flashSalePricing";
+import { flashTagOf, canStack } from "~/lib/promoStacking";
 
 /** One promo badge look for card and PDP: red text on the soft red fill, regular weight. On cards the text is 11px, the size of the rating / sold line (`ProductMeta`). */
 const BADGE = "shrink-0 whitespace-nowrap rounded-pill bg-danger-soft font-normal text-danger-strong";
@@ -25,6 +27,11 @@ export function PromotionBadges(props: {
       .promotions()
       // Every tool: a bundle / buy X get Y by its items, the rest by their product scope (`promotions()` is already live + in this shopper's กลุ่มลูกค้า).
       .filter((p) => p.showBadge !== false && promotionTouchesProduct(p, props.product.id))
+      // At an ads deal's special price: only promotions that still count with it.
+      .filter((p) => {
+        const deal = props.product.flashSaleTone === "ads" ? (props.product as Product & FlashPricedProduct).flashDeal : undefined;
+        return !deal || canStack({ kind: promotionCombinableKind(p.type), combinableWith: p.combinableWith }, [flashTagOf(deal)]);
+      })
       // Product-specific first, so the card's one badge is the most relevant.
       .sort((a, b) => Number(!promotionIsStoreWide(b)) - Number(!promotionIsStoreWide(a))),
   );

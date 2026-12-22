@@ -12,6 +12,7 @@ import {
   type AdminProduct,
 } from "./adminProductStore";
 import type { Product } from "./types";
+import { isFlashSale } from "./products";
 import { applyFlashPricing, type FlashPricedProduct } from "./flashSalePricing";
 import { flashCampaignBoundaries, flashCampaignPhase, flashCampaignRoundAt, FLASH_CAMPAIGNS_STORAGE_KEY, migrateFlashCampaigns, personalClockWindow, readStoredFlashCampaigns, type FlashSaleCampaign } from "./flashSaleCampaigns";
 import { isAdClockLive, isAdClockStorageKey, readAdClock } from "./adDealClock";
@@ -21,9 +22,9 @@ import { useAuth } from "./auth";
 import { createMockOrderRepository, createOrderHistory } from "./orderHistory";
 import { resolveTier, yearlySpend } from "./membership";
 import { HIDDEN_REVIEWS_CHANGED_EVENT, HIDDEN_REVIEWS_STORAGE_KEY, readHiddenReviewKeys, reviewKey } from "./adminProductReviews";
-import { buildMockPromotions, isMarketingLive, marketingWindow, type Promotion } from "./adminMarketing";
+import { buildMockPromotions, DEAL_ONLY_CAMPAIGN_KINDS, isMarketingLive, marketingWindow, type Promotion } from "./adminMarketing";
 import { applyProductDiscounts, isPriceLevelDiscount } from "./productDiscountPricing";
-import { PROMOTIONS_STORAGE_KEY, readStoredPromotions } from "./storefrontMarketingStore";
+import { COUPONS_STORAGE_KEY, PROMOTIONS_STORAGE_KEY, readStoredCoupons, readStoredPromotions } from "./storefrontMarketingStore";
 
 /** Stock at or below this shows "เหลือ X ชิ้นสุดท้าย" in the cart: the product's own Admin setting (default 5). */
 export const storefrontLowStockThreshold = (product: Product) => lowStockThresholdOf(product as Partial<AdminProduct>);
@@ -66,10 +67,16 @@ function readStoredProducts(): AdminProduct[] {
 /** The seed campaigns (the seed catalog's flash sale, migrated): what SSR and the first client paint use. */
 const seedCampaigns = () => migrateFlashCampaigns(buildLegacyAdminProductBaseline());
 
-/** Stored campaigns (migrating the old per-product flash sale first, once). */
+/**
+ * Stored campaigns (migrating the old per-product flash sale first, once). An ads campaign with an
+ * "ใช้เฉพาะสินค้าดีลนี้" coupon keeps every other discount off its products, whatever its own setting says.
+ */
 function readCampaigns(): FlashSaleCampaign[] {
   ensureFlashCampaignsFromProducts();
-  return readStoredFlashCampaigns() ?? seedCampaigns();
+  const dealOnlyIds = new Set(readStoredCoupons().filter((c) => c.dealOnly).map((c) => c.id));
+  return (readStoredFlashCampaigns() ?? seedCampaigns()).map((c) =>
+    c.schedule === "personal" && c.personal?.couponIds.some((id) => dealOnlyIds.has(id)) ? { ...c, combinableWith: DEAL_ONLY_CAMPAIGN_KINDS } : c,
+  );
 }
 
 /**
@@ -101,10 +108,14 @@ export function withLiveFlashSale(list: AdminProduct[], campaigns: FlashSaleCamp
       if (better) best = { priced, endsAt: round.endsAt, campaign: c };
     }
     if (!best) return p;
-    // The campaign's "การใช้ร่วมกับโปรอื่น" rides on the deal, so the cart knows what may stack on the flash units.
-    const priced = best.priced.flashDeal ? { ...best.priced, flashDeal: { ...best.priced.flashDeal, combinableWith: best.campaign.combinableWith } } : best.priced;
-    return { ...priced, flashSaleEndsAt: best.endsAt, flashSaleStartsAt: undefined, flashSaleTone: best.campaign.schedule === "personal" ? ("ads" as const) : undefined };
+    return withFlashRound(best.priced, best.campaign, best.endsAt);
   });
+}
+
+/** A flash-priced product with its campaign's round end, card tone and "การใช้ร่วมกับโปรอื่น" (so the cart knows what may stack on the flash units). */
+function withFlashRound(p: AdminProduct & FlashPricedProduct, campaign: FlashSaleCampaign, endsAt: number): AdminProduct {
+  const priced = p.flashDeal ? { ...p, flashDeal: { ...p.flashDeal, combinableWith: campaign.combinableWith } } : p;
+  return { ...priced, flashSaleEndsAt: endsAt, flashSaleStartsAt: undefined, flashSaleTone: campaign.schedule === "personal" ? ("ads" as const) : undefined };
 }
 
 /**
@@ -119,13 +130,25 @@ export type AdDealState = {
   endsAt: number;
   /** The landing page's clock this deal runs on. */
   clockKey: string;
-  /** Coupons the shopper collected on the landing page (`COUPON_RUSH`'s RUSH100, ...). */
+  /** The campaign's coupons (Admin ids) and the codes the shopper collected on the landing page. */
+  couponIds: string[];
   codes: string[];
+  /** Minutes on this shopper's clock. */
+  minutes: number;
   /** Checkout is holding the deal for an open payment (`AdClock.heldAt`). */
   held: boolean;
   /** Checkout already showed its "time's up" popup for this clock. */
   expiryNoticeSeen: boolean;
 };
+
+/** An ads campaign as its landing page needs it, as Admin saved it. `running`: switched on, inside its dates, and for this shopper's group. */
+export type AdCampaign = { clockKey: string; minutes: number; couponIds: string[]; productIds: string[]; running: boolean };
+
+function adCampaignOf(campaigns: FlashSaleCampaign[], id: string, shopper: Shopper, now: number): AdCampaign | undefined {
+  const c = campaigns.find((x) => x.id === id);
+  if (!c?.personal) return undefined;
+  return { ...c.personal, productIds: c.items.map((i) => i.productId), running: flashCampaignPhase(c, now) === "live" && matchesAudience(c.audience, shopper) };
+}
 
 export function adDealsFor(campaigns: FlashSaleCampaign[], shopper: Shopper, now = Date.now()): AdDealState[] {
   return campaigns.flatMap((c) => {
@@ -140,6 +163,8 @@ export function adDealsFor(campaigns: FlashSaleCampaign[], shopper: Shopper, now
         live: isAdClockLive(w.phase),
         endsAt: w.endsAt,
         clockKey: c.personal.clockKey,
+        couponIds: c.personal.couponIds,
+        minutes: clock.minutes ?? c.personal.minutes,
         codes: clock.collectedAt !== undefined ? (clock.codes ?? []) : [],
         held: clock.heldAt !== undefined,
         expiryNoticeSeen: !!clock.expiryNoticeSeen,
@@ -188,6 +213,10 @@ type ProductCatalogContextValue = {
   shopper: Accessor<Shopper>;
   /** The ads deals this shopper is in (the cart's CI card). */
   adDeals: Accessor<AdDealState[]>;
+  /** One ads campaign by id, for its landing page (undefined: not loaded yet, removed, or no longer an ads campaign). */
+  adCampaign: (id: string) => AdCampaign | undefined;
+  /** Admin previews: the campaign's products at its special price until `endsAt`, or at their usual price without it. Needs no shopper clock. */
+  adPreviewProducts: (id: string, endsAt?: number) => AdminProduct[];
 };
 
 const ProductCatalogContext = createContext<ProductCatalogContextValue>();
@@ -233,7 +262,7 @@ export function ProductCatalogProvider(props: { children: JSX.Element }) {
       if (next !== undefined) boundaryTimer = setTimeout(refresh, next - Date.now() + 500);
     };
     const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key.startsWith(PRODUCTS_STORAGE_KEY) || e.key === HIDDEN_REVIEWS_STORAGE_KEY || e.key === FLASH_CAMPAIGNS_STORAGE_KEY || e.key.startsWith(PROMOTIONS_STORAGE_KEY) || isAdClockStorageKey(e.key)) refresh();
+      if (e.key === null || e.key.startsWith(PRODUCTS_STORAGE_KEY) || e.key === HIDDEN_REVIEWS_STORAGE_KEY || e.key === FLASH_CAMPAIGNS_STORAGE_KEY || e.key.startsWith(PROMOTIONS_STORAGE_KEY) || e.key.startsWith(COUPONS_STORAGE_KEY) || isAdClockStorageKey(e.key)) refresh();
     };
     refresh();
     setReady(true);
@@ -250,13 +279,25 @@ export function ProductCatalogProvider(props: { children: JSX.Element }) {
     });
   });
 
+  const adCampaign = (id: string) => adCampaignOf(campaigns(), id, shopper(), now());
+  const adPreviewProducts = (id: string, endsAt?: number) => {
+    const c = campaigns().find((x) => x.id === id);
+    if (!c) return [];
+    const usual = withLiveFlashSale(baseProducts(), campaigns().filter((x) => x.schedule !== "personal"), shopper(), now());
+    const list = c.items.flatMap((item) => {
+      const p = usual.find((x) => x.id === item.productId);
+      if (!p) return [];
+      return [endsAt !== undefined && !isFlashSale(p) ? withFlashRound(applyFlashPricing(p, item.flash), c, endsAt) : p];
+    });
+    return withProductDiscounts(list, promotions(), shopper(), now());
+  };
   const getById = (id: string) => products().find((p) => p.id === id);
   const getBySlug = (slug: string) => products().find((p) => p.slug === slug);
   const getByCategory = (categoryId: string) => products().filter((p) => p.categoryId === categoryId);
   const getByIds = (ids: string[]) => ids.map(getById).filter((p): p is AdminProduct => p !== undefined);
 
   return (
-    <ProductCatalogContext.Provider value={{ ready, products, getById, getBySlug, getByCategory, getByIds, shopper, adDeals }}>
+    <ProductCatalogContext.Provider value={{ ready, products, getById, getBySlug, getByCategory, getByIds, shopper, adDeals, adCampaign, adPreviewProducts }}>
       {props.children}
     </ProductCatalogContext.Provider>
   );

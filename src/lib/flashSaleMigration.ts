@@ -84,7 +84,7 @@ export function ensureFlashCampaignsMigrated(legacyProducts: () => LegacyFlashPr
 }
 
 /**
- * Demo data: the ads landing page's deal (/lp/coupon-rush) as a แฟลชเซล campaign with the
+ * Demo data: the ads landing page's deal (/promotion/coupon-rush) as a แฟลชเซล campaign with the
  * "นับเวลาเฉพาะคน" schedule, so its special price reaches the PDP, cart and checkout through the
  * same pricing. Added once; removing it in Admin keeps it removed.
  */
@@ -97,7 +97,7 @@ function ensureAdsDealDemo() {
     campaigns.push({
       ...emptyCampaign(COUPON_RUSH.campaignId, "3 นาที ดีลเดือด (แอด)"),
       schedule: "personal",
-      personal: { clockKey: COUPON_RUSH.clockKey, minutes: COUPON_RUSH.minutes },
+      personal: { clockKey: COUPON_RUSH.clockKey, minutes: COUPON_RUSH.minutes, couponIds: [...COUPON_RUSH.couponIds] },
       items: COUPON_RUSH.productIds.map((productId) => ({ productId, flash: { level: "product", mode: "percent", value: COUPON_RUSH.percentOff, options: [] } })),
     });
     localStorage.setItem(FLASH_CAMPAIGNS_STORAGE_KEY, JSON.stringify(campaigns));
