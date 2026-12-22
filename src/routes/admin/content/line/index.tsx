@@ -129,7 +129,7 @@ export default function AdminLinePage() {
         />
       </FormSection>
 
-      <FormSection title="ปุ่มแอดไลน์หลังโลโก้" description="แสดงทุกหน้าในมือถือและแท็บเล็ต ไม่แสดงในคอมพิวเตอร์">
+      <FormSection title="ปุ่มแอดไลน์หลังโลโก้" description="แสดงทุกหน้าในมือถือและแท็บเล็ต ยกเว้นหน้า Checkout ไม่แสดงในคอมพิวเตอร์">
         <SettingRow title="แสดงปุ่ม">
           <Toggle checked={draft().pillEnabled} onChange={(pillEnabled) => patch({ pillEnabled })} onLabel="แสดง" offLabel="ไม่แสดง" disabled={saving()} />
         </SettingRow>

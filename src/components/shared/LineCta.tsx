@@ -25,7 +25,7 @@ export function LineBanner(props: { content: LineCtaContent }) {
  * The แอดไลน์ pill in the free space after the logo (below `lg`; from there the search bar fills it). It fits what each
  * width leaves: LINE's icon alone, the words from 360px (11px, then 12px from 375px), icon and words from 390px.
  * The margins let it use the empty edge inside the search button, so the icons on the right never move.
- * The same on every page, Checkout and ชำระเงินสำเร็จ included. Words and on/off come from Admin (/admin/content/line).
+ * The same on every page, ชำระเงินสำเร็จ included; Checkout has none (Header's `noLinePill`). Words and on/off come from Admin (/admin/content/line).
  */
 export function LinePill() {
   const line = useLineCta();

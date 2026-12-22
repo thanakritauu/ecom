@@ -388,7 +388,7 @@ export default function CheckoutPage() {
 
   return (
     <>
-      <Header minimal />
+      <Header minimal noLinePill />
       <CheckoutLeaveSheet
         open={!!leaving()}
         onStay={() => setLeaving(undefined)}

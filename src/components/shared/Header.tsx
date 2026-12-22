@@ -44,7 +44,8 @@ import logo from "~/assets/icons/logo-charmiss.svg";
  */
 let navScrollLeft = 0;
 
-export function Header(props: { minimal?: boolean }) {
+/** `noLinePill`: Checkout only, nothing there leads the shopper away before paying. */
+export function Header(props: { minimal?: boolean; noLinePill?: boolean }) {
   const cart = useCart();
   const navigation = useNavigationContent();
   let navRail: HTMLElement | undefined;
@@ -132,7 +133,9 @@ export function Header(props: { minimal?: boolean }) {
             <img src={logo} alt="Charmiss" class="h-4 md:h-6 lg:h-8" />
           </A>
 
-          <LinePill />
+          <Show when={!props.noLinePill}>
+            <LinePill />
+          </Show>
           <Show when={!props.minimal}>
             <div class="hidden flex-1 lg:block">
               <SearchBar tone="onDark" />
