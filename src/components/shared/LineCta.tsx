@@ -23,13 +23,13 @@ export function LineBanner(props: { content: LineCtaContent }) {
 }
 
 /** The pill's two messages, taking turns at every width that has room for words. */
-const PILL_TEXTS = ["แอดไลน์เลย", "รับโปรพิเศษ"];
+const PILL_TEXTS = ["แอดไลน์เลย", "รับโปรก่อนใคร"];
 
 /**
  * The แอดไลน์ pill in the free space after the logo (below `lg`; from there the search bar fills it). It fits what each
- * width leaves: LINE's icon alone from 360px, the words from 384px, icon and words from 428px.
- * The margins let it use the empty edge inside the search button, so the icons on the right never move; from 384 to
- * 401px `Header` also moves the logo 10px left to make room.
+ * width leaves: LINE's icon alone from 360px, the words from 390px, icon and words from 428px.
+ * The margins let it use the empty edge inside the search button. `Header` makes the rest of the room: the logo sits
+ * 10px further left from 390 to 439px, and the search icon 8px further right from 390 to 401px. The cart never moves.
  * `roomy`: the `minimal` header (Checkout, ชำระเงินสำเร็จ) has no menu or search button, so the words fit at every width and the icon from 360px.
  */
 export function LinePill(props: { roomy?: boolean }) {
@@ -41,20 +41,20 @@ export function LinePill(props: { roomy?: boolean }) {
       rel="noopener noreferrer"
       aria-label="เพิ่มเพื่อน LINE Charmiss"
       data-line-pill
-      class={`relative h-11 shrink-0 items-center lg:hidden ${
+      class={`relative z-10 h-11 shrink-0 items-center lg:hidden ${
         props.roomy
-          ? "flex"
-          : "-ml-2 -mr-3.5 hidden min-[360px]:flex min-[375px]:-ml-1 min-[375px]:-mr-3 min-[384px]:-ml-2 min-[384px]:-mr-5 min-[402px]:-ml-1.5 min-[480px]:mx-0"
+          ? "-mr-2 flex max-[359px]:-ml-1"
+          : "-ml-2 -mr-3.5 hidden min-[360px]:flex min-[375px]:-ml-1 min-[375px]:-mr-3 min-[390px]:-ml-2 min-[390px]:-mr-7 min-[480px]:mx-0"
       }`}
     >
       <span
         class={`flex h-7 items-center gap-1 rounded-pill bg-white text-xs font-medium text-brand-pink ${
-          props.roomy ? "px-2 min-[360px]:pl-1.5 min-[360px]:pr-2.5" : "px-1 min-[384px]:px-[3px] min-[390px]:px-1.5 min-[428px]:pr-2 min-[480px]:pr-2.5"
+          props.roomy ? "px-1.5 min-[360px]:pr-2.5" : "px-1 min-[402px]:px-1.5 min-[428px]:pr-2 min-[480px]:pr-2.5"
         }`}
         aria-hidden="true"
       >
-        <img src={lineIcon} alt="" class={`size-5 shrink-0 ${props.roomy ? "hidden min-[360px]:block" : "min-[384px]:hidden min-[428px]:block"}`} />
-        <PillTexts class={props.roomy ? "grid" : "hidden min-[384px]:grid"} />
+        <img src={lineIcon} alt="" class={`size-5 shrink-0 ${props.roomy ? "hidden min-[360px]:block" : "min-[390px]:hidden min-[428px]:block"}`} />
+        <PillTexts class={props.roomy ? "grid" : "hidden min-[390px]:grid"} />
       </span>
     </a>
   );

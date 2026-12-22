@@ -127,8 +127,8 @@ export function Header(props: { minimal?: boolean }) {
             </button>
           </Show>
 
-          {/* 10px closer to the menu icon on 384-401px phones: room for the LINE pill's words. */}
-          <A href="/" class="shrink-0" classList={{ "min-[384px]:max-[401px]:-ml-2.5": !props.minimal }}>
+          {/* 10px closer to the menu icon on 390-439px phones: room for the LINE pill's words. */}
+          <A href="/" class="shrink-0" classList={{ "min-[390px]:max-[439px]:-ml-2.5": !props.minimal }}>
             <img src={logo} alt="Charmiss" class="h-6 lg:h-8" />
           </A>
 
@@ -145,7 +145,7 @@ export function Header(props: { minimal?: boolean }) {
                 type="button"
                 onClick={() => setMobileSearchOpen(true)}
                 aria-label="ค้นหา"
-                class="flex size-11 items-center justify-center text-white lg:hidden"
+                class="flex size-11 items-center justify-center text-white min-[390px]:max-[401px]:translate-x-2 lg:hidden"
               >
                 <SearchGlyph />
               </button>
