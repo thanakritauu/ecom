@@ -127,13 +127,13 @@ export function Header(props: { minimal?: boolean }) {
             </button>
           </Show>
 
-          {/* 8px closer to the menu icon on 384-401px phones: room for the LINE pill's words. */}
-          <A href="/" class="shrink-0" classList={{ "min-[384px]:max-[401px]:-ml-2": !props.minimal }}>
+          {/* 10px closer to the menu icon on 384-401px phones: room for the LINE pill's words. */}
+          <A href="/" class="shrink-0" classList={{ "min-[384px]:max-[401px]:-ml-2.5": !props.minimal }}>
             <img src={logo} alt="Charmiss" class="h-6 lg:h-8" />
           </A>
 
+          <LinePill roomy={props.minimal} />
           <Show when={!props.minimal}>
-            <LinePill />
             <div class="hidden flex-1 lg:block">
               <SearchBar tone="onDark" />
             </div>
