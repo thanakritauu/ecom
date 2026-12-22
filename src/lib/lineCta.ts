@@ -9,7 +9,7 @@ export type LineCtaContent = {
   enabled: boolean;
   /** The add-friend link. */
   link: string;
-  /** 3:1, wording included (`LINE_BANNER_SIZE`). Empty = a grey mockup with the size. */
+  /** 3:1, wording included (`LINE_BANNER_SIZE`). Empty = the default artwork. */
   image: string;
   updatedAt?: string;
 };

@@ -111,7 +111,7 @@ export default function AdminLinePage() {
         <div class="max-w-[528px]">
           <BannerUploader
             label="รูปแบนเนอร์"
-            hint={`ขนาด ${LINE_BANNER_SIZE.width} x ${LINE_BANNER_SIZE.height} px (สัดส่วน 3:1) ใส่ข้อความมาในรูปได้เลย ลูกค้ากดได้ทั้งรูป ถ้าไม่ใส่จะแสดงเป็นกรอบสีเทาด้านล่าง`}
+            hint={`ขนาด ${LINE_BANNER_SIZE.width} x ${LINE_BANNER_SIZE.height} px (สัดส่วน 3:1) ใส่ข้อความมาในรูปได้เลย ลูกค้ากดได้ทั้งรูป ถ้าไม่ใส่จะใช้รูปด้านล่าง`}
             value={draft().image}
             onChange={(url) => void pickImage(url)}
           />
@@ -121,7 +121,7 @@ export default function AdminLinePage() {
         </div>
         <Show when={!draft().image}>
           <div class="flex max-w-[528px] flex-col gap-2">
-            <p class="text-sm font-medium text-ink">ที่แสดงอยู่ตอนนี้</p>
+            <p class="text-sm font-medium text-ink">รูปที่ใช้อยู่ตอนนี้</p>
             {/* Look only: the link doesn't open from Admin. */}
             <div class="pointer-events-none select-none" inert>
               <LineBanner content={draft()} />

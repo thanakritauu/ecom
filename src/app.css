@@ -217,18 +217,22 @@
   }
 }
 
-/* Header แอดไลน์ pill (LineCta.tsx): its two messages take turns, sliding up. Reduced motion: the first one stays. */
-@keyframes line-pill-text {
+/* Header แอดไลน์ pill (LineCta.tsx): its 2 or 3 messages take turns, 3s each, sliding up. Reduced motion: the first one stays. */
+@keyframes line-pill-text-2 {
   0% { transform: translateY(100%); opacity: 0; }
   6%, 50% { transform: translateY(0); opacity: 1; }
   56%, 100% { transform: translateY(-100%); opacity: 0; }
 }
-.line-pill-text {
-  animation: line-pill-text 6s ease-in-out -0.4s infinite;
+@keyframes line-pill-text-3 {
+  0% { transform: translateY(100%); opacity: 0; }
+  4%, 33.33% { transform: translateY(0); opacity: 1; }
+  37.33%, 100% { transform: translateY(-100%); opacity: 0; }
 }
-.line-pill-text + .line-pill-text {
-  opacity: 0;
-  animation-delay: -3.4s;
+.line-pill-text-2 {
+  animation: line-pill-text-2 6s ease-in-out infinite;
+}
+.line-pill-text-3 {
+  animation: line-pill-text-3 9s ease-in-out infinite;
 }
 
 /* Rich text ("แบบ Word") body: Admin RichTextEditor + storefront RichTextContent (lib/richText.ts). Thai needs line-height >= 1.75. */
