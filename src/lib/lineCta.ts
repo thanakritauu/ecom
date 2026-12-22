@@ -2,14 +2,14 @@ import { createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import { currentLineHref, SOCIAL_LINKS } from "./siteInfo";
 
 /**
- * The storefront's "แอดไลน์" banner (LINE Official Account) on ชำระเงินสำเร็จ: one picture, its link and on/off.
+ * The storefront's "แอดไลน์" banner (LINE Official Account) on ชำระเงินสำเร็จ: one picture, its link and on/off. The header's pill uses the same link.
  * Admin edits it at /admin/content/line; the storefront reads the same localStorage key live.
  */
 export type LineCtaContent = {
   enabled: boolean;
   /** The add-friend link. */
   link: string;
-  /** 3:1, wording included (`LINE_BANNER_SIZE`). Empty = the default artwork. */
+  /** 3:1, wording included (`LINE_BANNER_SIZE`). Empty = a grey mockup with the size. */
   image: string;
   updatedAt?: string;
 };

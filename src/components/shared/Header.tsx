@@ -5,6 +5,7 @@ import { SearchBar } from "./SearchBar";
 import { DocumentIcon, CartIcon, HamburgerIcon } from "./icons";
 import { PromoStrip, UtilityBar } from "./PromotionStrip";
 import { BottomNav } from "./BottomNav";
+import { LinePill } from "./LineCta";
 
 /**
  * Kobalte's Dialog (Portal-based) doesn't SSR/hydrate cleanly in this stack —
@@ -131,6 +132,7 @@ export function Header(props: { minimal?: boolean }) {
           </A>
 
           <Show when={!props.minimal}>
+            <LinePill />
             <div class="hidden flex-1 lg:block">
               <SearchBar tone="onDark" />
             </div>
