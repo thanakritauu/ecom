@@ -9,17 +9,20 @@ export const CONTACT = {
   phoneHref: "tel:+66611727257",
   email: "hello@charmiss.co",
   hours: "จันทร์ - ศุกร์: 09:00 - 18:00 น.",
-  lineId: "@charmiss",
+  lineId: "@576hvccn",
 } as const;
 
 /** Official profiles — LINE first (Footer order). External links: open in a new tab. */
 export const SOCIAL_LINKS = {
-  line: { label: "LINE", href: "https://page.line.me/charmiss?openQrModal=true" },
+  line: { label: "LINE", href: "https://page.line.me/576hvccn" },
   instagram: { label: "Instagram", href: "https://www.instagram.com/charmiss.cosmetics/" },
   tiktok: { label: "TikTok", href: "https://www.tiktok.com/@charmiss_official" },
   facebook: { label: "Facebook", href: "https://www.facebook.com/Charmiss" },
   youtube: { label: "YouTube", href: "https://www.youtube.com/@charmisscosmetics" },
 } as const;
+
+/** The LINE link used before the real account's was known (it opened nothing): saves that still hold it get the real one. */
+export const currentLineHref = (href: string) => (href === "https://page.line.me/charmiss?openQrModal=true" ? SOCIAL_LINKS.line.href : href);
 
 export type InfoPageLink = { label: string; href: string };
 

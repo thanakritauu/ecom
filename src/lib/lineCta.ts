@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, onMount, type Accessor } from "solid-js";
-import { SOCIAL_LINKS } from "./siteInfo";
+import { currentLineHref, SOCIAL_LINKS } from "./siteInfo";
 
 /**
  * The storefront's "แอดไลน์" banner (LINE Official Account) on ชำระเงินสำเร็จ: one picture, its link and on/off.
@@ -28,7 +28,7 @@ export function buildDefaultLineCta(): LineCtaContent {
 /** Keeps the default for anything missing. */
 export function normalizeLineCta(raw: Partial<LineCtaContent> | undefined): LineCtaContent {
   const d = buildDefaultLineCta();
-  return { enabled: raw?.enabled ?? d.enabled, link: raw?.link || d.link, image: raw?.image ?? d.image, updatedAt: raw?.updatedAt };
+  return { enabled: raw?.enabled ?? d.enabled, link: currentLineHref(raw?.link || d.link), image: raw?.image ?? d.image, updatedAt: raw?.updatedAt };
 }
 
 /** Saved content (or the defaults). Safe on the server. */

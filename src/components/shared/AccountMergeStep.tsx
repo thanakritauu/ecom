@@ -4,9 +4,6 @@ import type { LinkCheck } from "~/lib/auth";
 import { Button } from "./Button";
 import coinMark from "~/assets/icons/charmiss-coin.png";
 
-/** Charmiss's LINE OA: where a member asks staff for help with their account. */
-export const CHARMISS_LINE_OA = "https://page.line.me/charmiss";
-
 type MergeCheck = Extract<LinkCheck, { kind: "merge" }>;
 
 /**

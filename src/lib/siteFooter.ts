@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, onMount, type Accessor } from "solid-js";
-import { CONTACT, INFO_PAGES, SOCIAL_LINKS } from "./siteInfo";
+import { CONTACT, currentLineHref, INFO_PAGES, SOCIAL_LINKS } from "./siteInfo";
 
 /**
  * Storefront footer content (`~/components/shared/Footer.tsx`) as data.
@@ -136,7 +136,7 @@ export function normalizeFooterContent(raw: Partial<FooterContent> | undefined):
   const social = FOOTER_SOCIAL_PLATFORMS.map((platform) => {
     const saved = Array.isArray(raw.social) ? raw.social.find((s) => s?.platform === platform) : undefined;
     const base = seed.social.find((s) => s.platform === platform)!;
-    return saved ? { platform, href: String(saved.href ?? ""), enabled: saved.enabled !== false } : base;
+    return saved ? { platform, href: currentLineHref(String(saved.href ?? "")), enabled: saved.enabled !== false } : base;
   });
   return {
     columns: Array.isArray(raw.columns)

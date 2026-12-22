@@ -11,7 +11,8 @@ import { pushToast } from "~/lib/toast";
 import { focusFirstInvalid, formatThaiPhone } from "~/lib/validators";
 import { ChangePhoneDialog } from "~/components/account/ChangePhoneDialog";
 import { LinkEmailDialog } from "~/components/account/LinkEmailDialog";
-import { AccountMergeStep, CHARMISS_LINE_OA, createMergeFlow, Phrases } from "~/components/shared/AccountMergeStep";
+import { SOCIAL_LINKS } from "~/lib/siteInfo";
+import { AccountMergeStep, createMergeFlow, Phrases } from "~/components/shared/AccountMergeStep";
 import { formatBirthDate } from "~/lib/adminCustomers";
 import { birthDateBounds, birthDateError, needsParentalConsent, PARENTAL_CONSENT_NOTE } from "~/lib/birthDate";
 import { CheckBadge, CloseMark } from "~/components/shared/icons";
@@ -154,7 +155,7 @@ function ProfileForm(props: { user: User }) {
           </p>
           <p class="text-xs leading-[1.75] text-ink-gray">
             <Phrases text="หากต้องการแก้ไขวันเกิด กรุณาติดต่อ LINE Official:" />{" "}
-            <a href={CHARMISS_LINE_OA} target="_blank" rel="noopener noreferrer" class="inline-block font-medium text-brand-pink underline">
+            <a href={SOCIAL_LINKS.line.href} target="_blank" rel="noopener noreferrer" class="inline-block font-medium text-brand-pink underline">
               @Charmiss Cosmetics
             </a>
           </p>

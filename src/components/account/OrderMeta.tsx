@@ -1,4 +1,5 @@
 import { For, Match, Show, Switch } from "solid-js";
+import { SOCIAL_LINKS } from "~/lib/siteInfo";
 import { getPaymentKind, PAYMENT_KIND_LABEL, type PaymentKind } from "~/lib/accountData";
 import { MASTERCARD_ICON, PROMPTPAY_ICON, TRUEMONEY_ICON, VISA_ICON } from "~/components/checkout/paymentMarks";
 import dhlLogo from "~/assets/icons/dhl-logo-circle.png";
@@ -66,7 +67,7 @@ export function LineContactNote(props: { class?: string }) {
   return (
     <p class={`text-center text-sm text-ink-gray ${props.class ?? ""}`}>
       หากพบปัญหา ติดต่อ LINE Official:{" "}
-      <a href="https://line.me/R/ti/p/@charmiss" target="_blank" rel="noopener noreferrer" class="font-medium text-brand-pink underline lg:hover:no-underline">
+      <a href={SOCIAL_LINKS.line.href} target="_blank" rel="noopener noreferrer" class="font-medium text-brand-pink underline lg:hover:no-underline">
         @Charmiss Cosmetics
       </a>
     </p>
