@@ -109,7 +109,7 @@ export function CouponDetailBody(props: { coupon: Coupon; ticket?: JSX.Element }
     if (c.audienceLabel && c.audienceLabel !== EVERYONE_COUPON_BADGE) list.splice(3, 0, `${c.audienceLabel}เท่านั้น`);
     if (c.perCustomerLimit) list.push(`ใช้ได้ ${c.perCustomerLimit.toLocaleString("th-TH")} ครั้งต่อบัญชี`);
     if (c.usageLimit) list.push(`จำนวนจำกัด ${c.usageLimit.toLocaleString("th-TH")} สิทธิ์ เมื่อครบแล้วจะใช้ไม่ได้`);
-    list.push("ใช้ร่วมกับส่วนลดจากคะแนน Charmiss Club ได้", c.dealOnly ? "ระบบใช้คูปองนี้ให้เองที่หน้าชำระเงิน" : "เลือกคูปองหรือกรอกโค้ดได้ที่หน้าชำระเงิน");
+    list.push("ใช้ร่วมกับส่วนลดจากคะแนน Charmiss Club ได้", c.dealOnly ? "ระบบเลือกคูปองให้ที่หน้าชำระเงิน และเปลี่ยนเป็นคูปองอื่นของดีลนี้ได้" : "เลือกคูปองหรือกรอกโค้ดได้ที่หน้าชำระเงิน");
     return list;
   };
 

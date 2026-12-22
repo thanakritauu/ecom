@@ -47,6 +47,8 @@ export function CouponPickerSheet(props: {
   onOpenChange: (open: boolean) => void;
   /** Listed coupons. */
   coupons: Coupon[];
+  /** `coupons` are an ads deal's own, and no other coupon goes with it: no code field, and nothing past its dates. */
+  dealOnly?: boolean;
   /** Codes accepted when typed (defaults to `coupons`). */
   codeCoupons?: Coupon[];
   /** The paid cart lines after every promo (`CartPricing.pricedLines`; free gifts never count toward a coupon). */
@@ -87,7 +89,7 @@ export function CouponPickerSheet(props: {
   const appliedFirst = (list: Coupon[]) => [...list.filter(isApplied), ...list.filter((c) => !isApplied(c))];
   const tabLists: Record<Tab, () => Coupon[]> = {
     usable: () => [...externalApplied(), ...appliedFirst(listed().filter((c) => canUse(c) || isApplied(c)))],
-    collected: () => appliedFirst([...listed().filter((c) => props.collectedCodes?.has(c.code) || isApplied(c)), ...(props.expiredCollected ?? [])]),
+    collected: () => appliedFirst([...listed().filter((c) => c.adDealId || props.collectedCodes?.has(c.code) || isApplied(c)), ...(props.dealOnly ? [] : (props.expiredCollected ?? []))]),
     all: () => appliedFirst(listed()),
   };
   const TABS: { key: Tab; label: string; empty: string }[] = [
@@ -125,7 +127,7 @@ export function CouponPickerSheet(props: {
   const apply = (coupon: Coupon, via: "code" | "pick") => {
     const replaces = props.applied.length > 0 && !canAddCoupon(props.applied, coupon);
     withSlide(() => props.onApply(coupon), coupon.code);
-    if (!coupon.external) props.onCollect?.(coupon.code);
+    if (!coupon.external && !coupon.adDealId) props.onCollect?.(coupon.code);
     if (via === "code") setCode("");
     const shipping = isShippingCoupon(coupon);
     const productTotal = props.lines.reduce((sum, l) => sum + l.lineTotal, 0);
@@ -200,38 +202,40 @@ export function CouponPickerSheet(props: {
       onOpenChange={props.onOpenChange}
       height="auto"
       title="เลือกคูปอง"
-      description={`ใช้คูปองส่งฟรีได้ 1 ใบ และคูปองส่วนลดสูงสุด ${MAX_COUPONS_PER_ORDER} ใบ (เมื่อใช้ร่วมกันได้)`}
+      description={props.dealOnly ? "ดีลนี้ใช้ได้เฉพาะคูปองของดีลที่คุณเก็บไว้ ใช้ร่วมกับคูปองอื่นไม่ได้" : `ใช้คูปองส่งฟรีได้ 1 ใบ และคูปองส่วนลดสูงสุด ${MAX_COUPONS_PER_ORDER} ใบ (เมื่อใช้ร่วมกันได้)`}
       footer={
         <Button type="button" variant="primary" size="lg" class="w-full" onClick={() => props.onOpenChange(false)}>
           ตกลง
         </Button>
       }
     >
-      <form onSubmit={applyCode} novalidate class="flex flex-col gap-1.5">
-        <div class="flex items-start gap-2">
-          <div class="min-w-0 flex-1">
-            <TextField
-              label="กรอกโค้ดคูปอง"
-              placeholder="เช่น SAVE50"
-              autocomplete="off"
-              autocapitalize="characters"
-              enterkeyhint="done"
-              class="uppercase"
-              value={code()}
-              onInput={(e) => {
-                setCode(e.currentTarget.value);
-                // After a failed press: emptying the field says so right away; any typing clears a not-found/expired message until the next press.
-                setCodeError(codeTried() && !e.currentTarget.value.trim() ? "กรุณากรอกโค้ดส่วนลด" : undefined);
-              }}
-              error={codeError()}
-            />
+      <Show when={!props.dealOnly}>
+        <form onSubmit={applyCode} novalidate class="flex flex-col gap-1.5">
+          <div class="flex items-start gap-2">
+            <div class="min-w-0 flex-1">
+              <TextField
+                label="กรอกโค้ดคูปอง"
+                placeholder="เช่น SAVE50"
+                autocomplete="off"
+                autocapitalize="characters"
+                enterkeyhint="done"
+                class="uppercase"
+                value={code()}
+                onInput={(e) => {
+                  setCode(e.currentTarget.value);
+                  // After a failed press: emptying the field says so right away; any typing clears a not-found/expired message until the next press.
+                  setCodeError(codeTried() && !e.currentTarget.value.trim() ? "กรุณากรอกโค้ดส่วนลด" : undefined);
+                }}
+                error={codeError()}
+              />
+            </div>
+            {/* Lined up with the input (label 20px + 6px gap), so a message under the input doesn't drag the button down. */}
+            <Button type="submit" variant="primary" loading={codeChecking()} class="mt-[26px] h-11 shrink-0 !px-5">
+              ใช้โค้ด
+            </Button>
           </div>
-          {/* Lined up with the input (label 20px + 6px gap), so a message under the input doesn't drag the button down. */}
-          <Button type="submit" variant="primary" loading={codeChecking()} class="mt-[26px] h-11 shrink-0 !px-5">
-            ใช้โค้ด
-          </Button>
-        </div>
-      </form>
+        </form>
+      </Show>
 
       <Show
         when={listed().length > 0 || externalApplied().length > 0}

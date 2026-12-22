@@ -116,6 +116,28 @@ export function TagIcon(props: { class?: string }) {
   );
 }
 
+/** Discount coupon: a ticket with a percent sign, same 1.8 line style. */
+export function CouponIcon(props: { class?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" class={props.class ?? "size-5"} fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M4 5h16a1 1 0 0 1 1 1v3.2a2.8 2.8 0 0 0 0 5.6V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3.2a2.8 2.8 0 0 0 0-5.6V6a1 1 0 0 1 1-1Z" stroke-linejoin="round" />
+      <path d="m9.2 14.8 5.6-5.6" stroke-linecap="round" />
+      <circle cx="9.3" cy="9.3" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="14.7" cy="14.7" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Clock: time running out, same 1.8 line style. */
+export function ClockIcon(props: { class?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" class={props.class ?? "size-5"} fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
 export function StarIcon(props: { class?: string }) {
   return (
     <svg viewBox="0 0 24 24" class={props.class ?? "size-5"} fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

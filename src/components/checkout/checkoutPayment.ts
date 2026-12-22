@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { PAYMENT_METHODS, type PaymentMethodId } from "~/lib/cartSelectors";
 import {
   clearBeamState,
@@ -107,7 +107,9 @@ export function createCheckoutPayment(opts: {
   };
 
   // Beam was opened for one amount — if the total changes (coupon/coins) while waiting, that payment is dropped.
-  createEffect(on(opts.amount, () => phase() === "waiting" && cancelWaiting(), { defer: true }));
+  // A memo, so totals worked out again to the same amount (an ads deal's deadline passing while it's held) don't count as a change.
+  const amount = createMemo(() => opts.amount());
+  createEffect(on(amount, () => phase() === "waiting" && cancelWaiting(), { defer: true }));
 
   onMount(() => {
     // Same-tab mode: back from Beam — pick up where the redirect left off.

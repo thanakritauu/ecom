@@ -32,8 +32,8 @@ const CoinRedeemSheet = clientOnly(() => import("./CoinRedeemSheet").then((m) =>
  * the same totals Cart Page and the Drawer already share.
  */
 type PerksProps = {
-  /** An ads deal's "ใช้เฉพาะสินค้าดีลนี้" coupon is in use: Checkout picked it and no other coupon can be, so there is no picker. */
-  couponsLocked?: boolean;
+  /** Set while an ads deal's "ใช้เฉพาะสินค้าดีลนี้" coupon works on this order: the picker offers only these, the deal's coupons this shopper collected. */
+  dealCoupons?: Coupon[];
   /** The coupon was picked by Checkout (the best usable one), not by the shopper: the row says so. */
   couponAutoPicked?: boolean;
   /** Paid cart lines: a coupon limited to some products counts only those. */
@@ -52,8 +52,8 @@ type PerksProps = {
 };
 
 export function CheckoutOrderSummary(props: {
-  /** See `PerksProps.couponsLocked`. */
-  couponsLocked?: boolean;
+  /** See `PerksProps.dealCoupons`. */
+  dealCoupons?: Coupon[];
   /** See `PerksProps.couponAutoPicked`. */
   couponAutoPicked?: boolean;
   /** The carrier picked in "เลือกการจัดส่ง", named on the ค่าจัดส่ง row (default DHL). */
@@ -272,7 +272,7 @@ export function CheckoutPerks(props: PerksProps & { class?: string }) {
                   : "เลือกคูปองหรือกรอกโค้ดส่วนลด"}
             </p>
             <Show
-              when={props.couponsLocked}
+              when={props.dealCoupons}
               fallback={
                 <Show when={props.coupons.length > 0 && props.couponAutoPicked}>
                   <p class="text-xs text-ink-gray">เลือกคูปองที่ลดได้มากที่สุดให้แล้ว</p>
@@ -283,16 +283,15 @@ export function CheckoutPerks(props: PerksProps & { class?: string }) {
             </Show>
           </div>
         </div>
-        <Show when={!props.couponsLocked}>
-          <PerkButton onClick={() => setCouponPickerOpen(true)} aria-haspopup="dialog">
-            {props.coupons.length > 0 ? "เปลี่ยนคูปอง" : "เลือกคูปอง"}
-          </PerkButton>
-        </Show>
+        <PerkButton onClick={() => setCouponPickerOpen(true)} aria-haspopup="dialog">
+          {props.coupons.length > 0 ? "เปลี่ยนคูปอง" : "เลือกคูปอง"}
+        </PerkButton>
       </div>
       <CouponPickerSheet
-        open={couponPickerOpen() && !props.couponsLocked}
+        open={couponPickerOpen()}
         onOpenChange={setCouponPickerOpen}
-        coupons={storeCoupons.checkoutCoupons()}
+        coupons={props.dealCoupons ?? storeCoupons.checkoutCoupons()}
+        dealOnly={!!props.dealCoupons}
         codeCoupons={storeCoupons.codeCoupons()}
         lines={props.lines}
         usedByShopper={props.couponUsesByShopper}

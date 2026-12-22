@@ -8,6 +8,7 @@ import type { Coupon } from "./cartSelectors";
 import { isFlashSale } from "./products";
 import { useAuth } from "./auth";
 import { useCart } from "./cart";
+import { setDemoAdsCouponKind } from "./storefrontMarketingStore";
 import { pushToast } from "./toast";
 import { adText, type AdDealState, type AdTextKey } from "./adDealTexts";
 import { adDealSettings, isAdSectionType, type HomepageSection } from "./pageSections";
@@ -82,14 +83,14 @@ function createShopperClock(input: ClockInput): Clock {
   const cart = useCart();
   const catalog = useProductCatalog();
   const running = () => (input.campaign()?.running ? input.campaign() : undefined);
-  const timer = createAdCouponTimer(running);
-  const state = createMemo((): AdDealState | undefined => (catalog.ready() && !running() ? "ended" : timer.phase()));
-
-  // Review aid, like the clock's ?reset=1: a reset link also empties the cart so each demo starts clean.
-  // Plain links (the ones ads use) never touch a shopper's cart. Remove before launch.
-  onMount(() => {
-    if (new URLSearchParams(location.search).has("reset")) cart.clearCart();
+  // Review aid: a ?reset=1 link also empties the cart so each demo starts clean, and `coupon=deal` / `coupon=shared` picks
+  // which kind the campaign's discount coupons are. Plain links (the ones ads use) never touch either. Remove before launch.
+  const timer = createAdCouponTimer(running, (params) => {
+    cart.clearCart();
+    const kind = params.get("coupon");
+    if (kind === "deal" || kind === "shared") setDemoAdsCouponKind(kind);
   });
+  const state = createMemo((): AdDealState | undefined => (catalog.ready() && !running() ? "ended" : timer.phase()));
 
   const collectNow = (codes: string[]) => {
     const n = timer.collect(codes);

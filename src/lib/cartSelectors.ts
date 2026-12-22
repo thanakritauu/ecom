@@ -218,7 +218,7 @@ export type Coupon = {
   external?: boolean;
   /** An ads deal's coupon (`adDealCoupons`): the campaign the shopper collected it from. */
   adDealId?: string;
-  /** "ใช้เฉพาะสินค้าดีลนี้": while it can be used, Checkout applies it by itself and offers only its own deal's coupons (`dealLockedCoupons`). */
+  /** "ใช้เฉพาะสินค้าดีลนี้": while it can be used, Checkout picks for the shopper and offers only its own deal's coupons (`dealLockedCoupons`). */
   dealOnly?: boolean;
 };
 

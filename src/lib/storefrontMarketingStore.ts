@@ -1,5 +1,7 @@
 import { isServer } from "solid-js/web";
-import { buildAdsCoupons, buildMockCoupons, buildMockPromotions, MARKETING_SEED_VERSION, normalizeCoupons, normalizePromotions, type Coupon, type Promotion } from "./adminMarketing";
+import { buildAdsCoupons, buildMockCoupons, buildMockPromotions, COMBINABLE_KINDS, DEAL_ONLY_COUPON_KINDS, MARKETING_SEED_VERSION, normalizeCoupons, normalizePromotions, type Coupon, type Promotion } from "./adminMarketing";
+import { COUPON_RUSH } from "./adDealClock";
+import { MARKETING_CHANGED_EVENT } from "./marketingEvents";
 
 /** Same keys (+ `:seed-version`) `adminMarketingStore` persists to. Read-only on the storefront; the customer side never writes them. */
 export const PROMOTIONS_STORAGE_KEY = "charmiss:admin:marketing:promotions";
@@ -71,4 +73,24 @@ export function readStoredCoupons(): Coupon[] {
   ensureAdsCoupons();
   ensureAdsDealOnly();
   return readStoredMarketing(COUPONS_STORAGE_KEY, buildMockCoupons, normalizeCoupons);
+}
+
+/**
+ * Review aid (`/promotion/coupon-rush?reset=1&coupon=deal|shared`): switches the demo campaign's discount coupons between
+ * "ใช้เฉพาะสินค้าดีลนี้" and "ใช้ร่วมกับอย่างอื่นได้", as Admin would, so Checkout can be shown both ways. Remove before launch.
+ */
+export function setDemoAdsCouponKind(kind: "deal" | "shared") {
+  if (isServer) return;
+  const ids: readonly string[] = COUPON_RUSH.couponIds;
+  const deal = kind === "deal";
+  const list = readStoredCoupons().map((c) =>
+    ids.includes(c.id) && c.kind !== "shipping"
+      ? { ...c, dealOnly: deal || undefined, minSpend: deal ? undefined : c.minSpend, combinableWith: deal ? [...DEAL_ONLY_COUPON_KINDS] : [...COMBINABLE_KINDS] }
+      : c,
+  );
+  try {
+    localStorage.setItem(COUPONS_STORAGE_KEY, JSON.stringify(list));
+    localStorage.setItem(`${COUPONS_STORAGE_KEY}:seed-version`, String(MARKETING_SEED_VERSION));
+  } catch {}
+  window.dispatchEvent(new Event(MARKETING_CHANGED_EVENT));
 }

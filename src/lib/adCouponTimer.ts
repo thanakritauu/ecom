@@ -21,8 +21,8 @@ export type AdCouponPhase = AdClockPhase;
 /** `collectedAt`: the first collect (the phase reads "collected" from then on). */
 type Stored = AdClock;
 
-/** `campaign`: the running campaign's clock and minutes; undefined while it loads or when it isn't running. */
-export function createAdCouponTimer(campaign: () => { clockKey: string; minutes: number } | undefined) {
+/** `onReset`: a ?reset=1 link was opened (review aid): the page clears what else a demo starts without. `campaign`: the running campaign's clock and minutes; undefined while it loads or when it isn't running. */
+export function createAdCouponTimer(campaign: () => { clockKey: string; minutes: number } | undefined, onReset?: (params: URLSearchParams) => void) {
   const [state, setState] = createSignal<Stored>();
   const [now, setNow] = createSignal(Date.now());
 
@@ -33,13 +33,18 @@ export function createAdCouponTimer(campaign: () => { clockKey: string; minutes:
 
   // Starts (or picks up) the clock once the campaign is known to be running; drops it from the page if the campaign stops.
   const clockKey = createMemo(() => campaign()?.clockKey);
-  let resetDone = false;
   createEffect(
     on(clockKey, (key) => {
       if (!key) return setState(undefined);
-      // Review aid for the prototype: /lp/...?reset=1 starts the clock again (once per page load). Remove before launch.
-      if (!resetDone && new URLSearchParams(location.search).has("reset")) writeAdClock(key, undefined);
-      resetDone = true;
+      // Review aid for the prototype: opening ...?reset=1 starts the clock again. It works once per opening: the address
+      // drops it right after, so Back from Checkout (or a refresh) finds the same clock and cart. Remove before launch.
+      const url = new URL(location.href);
+      if (url.searchParams.has("reset")) {
+        writeAdClock(key, undefined);
+        onReset?.(new URLSearchParams(url.search));
+        for (const name of ["reset", "coupon"]) url.searchParams.delete(name);
+        history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      }
       const stored = readAdClock(key);
       if (stored) setState(stored);
       else save(key, { firstSeenAt: Date.now(), minutes: untrack(campaign)?.minutes });
